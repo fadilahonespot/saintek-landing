@@ -25,7 +25,18 @@ const nextConfig: NextConfig = {
         hostname: "cms.saintekmu.ac.id",
         pathname: "/**",
       },
-      // Strapi dari env (bisa production)
+      // Strapi Cloud (hostname spesifik + wildcard)
+      {
+        protocol: "https",
+        hostname: "kind-dinosaurs-ea7b5c91fa.strapiapp.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "**.strapiapp.com",
+        pathname: "/**",
+      },
+      // Strapi dari env (ditambah otomatis saat build)
       ...(process.env.NEXT_PUBLIC_STRAPI_URL
         ? (() => {
             const u = new URL(process.env.NEXT_PUBLIC_STRAPI_URL);
@@ -34,7 +45,7 @@ const nextConfig: NextConfig = {
               hostname: u.hostname,
             };
             // Skip jika sudah ada di list di atas
-            if (u.hostname === "cms.saintekmu.ac.id") return [];
+            if (u.hostname === "cms.saintekmu.ac.id" || u.hostname.endsWith(".strapiapp.com")) return [];
             if (u.protocol === "https:") {
               return [{ protocol: "https" as const, ...base }];
             }

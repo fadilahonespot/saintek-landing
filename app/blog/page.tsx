@@ -119,11 +119,11 @@ export default async function BlogList({ searchParams }: Props) {
                       <h2 className="font-serif text-lg font-semibold text-slate-900 line-clamp-2">
                         {article.title ?? "Tanpa judul"}
                       </h2>
-                      {(article.excerpt || article.content) && (
+                      {(article.excerpt || article.content) ? (
                         <p className="mt-2 text-sm leading-relaxed text-slate-600 line-clamp-3">
-                          {article.excerpt ?? excerpt(article.content, 150)}
+                          {typeof article.excerpt === "string" ? article.excerpt : excerpt(article.content, 150)}
                         </p>
-                      )}
+                      ) : null}
                       {article.publishedAt && (
                         <time
                           dateTime={article.publishedAt}

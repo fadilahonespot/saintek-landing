@@ -1,0 +1,13 @@
+# Netlify – Landing Page (Next.js 16)
+# https://docs.netlify.com/configure-builds/file-based-configuration/
+
+[build]
+  command = "npm run build"
+  # Jika repo = monorepo, set di Netlify UI: Base directory = saintek-landing
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Plugin Next.js: build & runtime untuk App Router, SSR, API routes, image
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
