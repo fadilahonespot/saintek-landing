@@ -1,0 +1,133 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { getDosenByNidn } from '../../lib/api';
+import { User, Mail, Phone, BookOpen, KeyRound } from 'lucide-react';
+import Link from 'next/link';
+import { showToast } from '../../components/Toast';
+
+const JABATAN_LABELS: Record<string, string> = {
+  tenaga_pengajar: 'Tenaga Pengajar',
+  asisten_ahli: 'Asisten Ahli',
+  lektor: 'Lektor',
+  lektor_kepala: 'Lektor Kepala',
+  guru_besar: 'Guru Besar',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  aktif: 'Aktif',
+  cuti: 'Cuti',
+  pensiun: 'Pensiun',
+  non_aktif: 'Non Aktif',
+};
+
+export default function DosenProfilePage() {
+  const { user, token } = useAuth();
+  const [dosen, setDosen] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadData() {
+      if (!token || !user?.username) return;
+      try {
+        const d = await getDosenByNidn(user.username, token);
+        setDosen(d);
+      } catch (error: any) {
+        showToast(error?.message || 'Gagal memuat profil', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [token, user?.username]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-slate-600">Memuat data...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-slate-900">Profil Dosen</h1>
+          <p className="text-slate-600 mt-2">Informasi data dosen</p>
+        </div>
+        <Link
+          href="/siakad/ganti-password"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg hover:bg-slate-200"
+        >
+          <KeyRound className="h-4 w-4" />
+          Ganti Password
+        </Link>
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 border-b border-slate-200 flex flex-wrap items-center gap-6">
+          <div className="w-20 h-20 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center text-white text-2xl font-bold">
+            {dosen?.nama?.charAt(0)?.toUpperCase() || user?.username?.charAt(0)?.toUpperCase() || 'D'}
+          </div>
+          <div>
+            <h2 className="text-xl font-semibold text-slate-900">
+              {dosen?.nama || user?.username || '-'}
+            </h2>
+            <p className="text-slate-600">NIDN: {dosen?.nidn || user?.username || '-'}</p>
+            {dosen?.statusDosen && (
+              <span className={`inline-block mt-2 px-3 py-1 rounded-full text-sm font-medium ${
+                dosen.statusDosen === 'aktif' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-700'
+              }`}>
+                {STATUS_LABELS[dosen.statusDosen] || dosen.statusDosen}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="flex items-start gap-3">
+            <Mail className="h-5 w-5 text-teal-600 mt-0.5" />
+            <div>
+              <p className="text-sm text-slate-500">Email</p>
+              <p className="text-slate-900 font-medium">{dosen?.email || user?.email || '-'}</p>
+            </div>
+          </div>
+          {dosen?.telepon && (
+            <div className="flex items-start gap-3">
+              <Phone className="h-5 w-5 text-teal-600 mt-0.5" />
+              <div>
+                <p className="text-sm text-slate-500">Telepon</p>
+                <p className="text-slate-900 font-medium">{dosen.telepon}</p>
+              </div>
+            </div>
+          )}
+          {dosen?.jabatanFungsional && (
+            <div className="flex items-start gap-3">
+              <BookOpen className="h-5 w-5 text-teal-600 mt-0.5" />
+              <div>
+                <p className="text-sm text-slate-500">Jabatan Fungsional</p>
+                <p className="text-slate-900 font-medium">
+                  {JABATAN_LABELS[dosen.jabatanFungsional] || dosen.jabatanFungsional}
+                </p>
+              </div>
+            </div>
+          )}
+          {dosen?.bidangKeahlian && (
+            <div className="md:col-span-2 flex items-start gap-3">
+              <User className="h-5 w-5 text-teal-600 mt-0.5" />
+              <div>
+                <p className="text-sm text-slate-500">Bidang Keahlian</p>
+                <p className="text-slate-900">{dosen.bidangKeahlian}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
