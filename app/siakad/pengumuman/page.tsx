@@ -1,65 +1,37 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getPengumuman } from '../lib/api';
-import { Bell, Calendar, FileText, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Bell, Calendar, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { showToast } from '../components/Toast';
+import { usePengumuman } from '../hooks/usePengumuman';
+import { SkeletonList } from '../components/SkeletonLoader';
+import SearchInput from '../components/SearchInput';
+import EmptyState from '../components/EmptyState';
+import { formatDate, stripHtml } from '../utils/format';
+import type { Pengumuman } from '../types';
 
 export default function PengumumanPage() {
-  const { token, isDosen } = useAuth();
-  const [pengumumanList, setPengumumanList] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pagination, setPagination] = useState<{ page: number; pageSize: number; pageCount: number; total: number } | null>(null);
-  const itemsPerPage = 10;
-
-  useEffect(() => {
-    async function loadData() {
-      if (!token) return;
-
-      try {
-        const res = await getPengumuman(token, itemsPerPage, isDosen ? 'dosen' : 'mahasiswa', currentPage);
-        setPengumumanList(res.data || []);
-        if (res.meta?.pagination) {
-          setPagination(res.meta.pagination);
-        }
-      } catch (error: any) {
-        showToast(error?.message || 'Gagal memuat pengumuman', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadData();
-  }, [token, currentPage, isDosen]);
-
-  const formatDate = (dateString: string) => {
-    try {
-      return new Date(dateString).toLocaleDateString('id-ID', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      });
-    } catch {
-      return dateString;
-    }
-  };
-
-  const filteredPengumuman = pengumumanList.filter((p) =>
-    p.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    p.content?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const {
+    pengumumanList,
+    loading,
+    searchQuery,
+    setSearchQuery,
+    currentPage,
+    setCurrentPage,
+    pagination,
+  } = usePengumuman();
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">Memuat pengumuman...</p>
+      <div>
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900">Pengumuman</h1>
+          <p className="text-slate-600 mt-2">Informasi dan pengumuman penting untuk mahasiswa</p>
         </div>
+        <div className="mb-6">
+          <div className="w-full h-12 bg-slate-100 rounded-lg animate-pulse" />
+        </div>
+        <SkeletonList items={5} />
       </div>
     );
   }
@@ -75,75 +47,59 @@ export default function PengumumanPage() {
 
       {/* Search */}
       <div className="mb-6">
-        <div className="relative">
-          <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-5 w-5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Cari pengumuman..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-12 pr-4 py-3 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500"
-          />
-        </div>
+        <SearchInput
+          placeholder="Cari pengumuman..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onClear={() => setSearchQuery('')}
+        />
       </div>
 
       {/* Pengumuman List */}
-      {filteredPengumuman.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">
-          <Bell className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-          <p className="text-slate-600">
-            {searchQuery ? 'Tidak ada pengumuman yang sesuai dengan pencarian' : 'Belum ada pengumuman'}
-          </p>
-        </div>
+      {pengumumanList.length === 0 ? (
+        <EmptyState
+          icon={Bell}
+          title={searchQuery ? 'Tidak ada pengumuman yang sesuai dengan pencarian' : 'Belum ada pengumuman'}
+          description={
+            searchQuery
+              ? 'Coba gunakan kata kunci lain atau hapus filter pencarian'
+              : 'Belum ada pengumuman yang tersedia saat ini'
+          }
+        />
       ) : (
         <>
           <div className="space-y-4">
-            {filteredPengumuman.map((pengumuman) => {
-              // Extract text from content (remove HTML tags)
+            {pengumumanList.map((pengumuman) => {
               const contentText = pengumuman.content
-                ? pengumuman.content.replace(/<[^>]+>/g, '').substring(0, 200)
+                ? stripHtml(pengumuman.content).substring(0, 200)
                 : '';
               
               return (
-                <div
+                <Link
                   key={pengumuman.id}
-                  className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow"
+                  href={pengumuman.slug ? `/siakad/pengumuman/${pengumuman.slug}` : '/siakad/pengumuman'}
+                  className="block bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow-md hover:border-teal-300 transition-all"
                 >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center">
-                          <Bell className="h-5 w-5 text-white" />
-                        </div>
-                        <div className="flex-1">
-                          <h3 className="text-lg font-semibold text-slate-900 mb-1">
-                            {pengumuman.title || 'Tanpa Judul'}
-                          </h3>
-                          <div className="flex items-center gap-4 text-sm text-slate-500">
-                            <div className="flex items-center gap-1">
-                              <Calendar className="h-4 w-4" />
-                              <span>{formatDate(pengumuman.publishedAt)}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-lg font-semibold text-slate-900 mb-2 line-clamp-2">
+                        {pengumuman.title || 'Tanpa judul'}
+                      </h3>
                       {contentText && (
-                        <p className="text-slate-600 mt-3 line-clamp-3">{contentText}...</p>
+                        <p className="text-slate-600 text-sm line-clamp-2 mb-3">
+                          {contentText}...
+                        </p>
                       )}
+                      <div className="flex items-center gap-4 text-xs text-slate-500">
+                        <span className="flex items-center gap-1">
+                          <Calendar className="h-4 w-4" />
+                          {formatDate(pengumuman.publishedAt || pengumuman.createdAt || '')}
+                        </span>
+                      </div>
                     </div>
+                    <FileText className="h-6 w-6 text-slate-300 flex-shrink-0" />
                   </div>
-                  {pengumuman.slug && (
-                    <div className="mt-4 pt-4 border-t border-slate-200">
-                      <Link
-                        href={`/siakad/pengumuman/${pengumuman.slug}`}
-                        className="inline-flex items-center gap-2 text-teal-600 hover:text-teal-700 font-medium text-sm"
-                      >
-                        <FileText className="h-4 w-4" />
-                        Baca Selengkapnya
-                      </Link>
-                    </div>
-                  )}
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -200,9 +156,9 @@ export default function PengumumanPage() {
             </div>
           )}
           
-          {pagination && (
+          {pagination && !searchQuery && (
             <div className="mt-4 text-center text-sm text-slate-600">
-              Menampilkan {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, pagination.total)} dari {pagination.total} pengumuman
+              Menampilkan {((currentPage - 1) * 10) + 1} - {Math.min(currentPage * 10, pagination.total)} dari {pagination.total} pengumuman
             </div>
           )}
         </>

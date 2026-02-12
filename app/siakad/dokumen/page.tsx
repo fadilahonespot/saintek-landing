@@ -10,6 +10,7 @@ export default function DokumenPage() {
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
   const [mahasiswa, setMahasiswa] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [downloadLoading, setDownloadLoading] = useState<'khs' | 'transkrip' | 'surat' | null>(null);
   const [selectedSemester, setSelectedSemester] = useState<string>('');
 
   useEffect(() => {
@@ -64,62 +65,71 @@ export default function DokumenPage() {
     }
 
     const [tahunAkademik, semester] = selectedSemester.split('|');
+    setDownloadLoading('khs');
     
     try {
       const krsRes = await getKRSMahasiswa(mahasiswaId, token, tahunAkademik, semester);
       const transkripRes = await getTranskrip(mahasiswaId, token);
       
-      // Filter nilai untuk semester yang dipilih
       const nilaiSemester = transkripRes.data?.nilai?.filter((n: any) => 
-        n.krs?.tahunAkademik === tahunAkademik && n.krs?.semester === semester
+        n.tahunAkademik === tahunAkademik && n.semester === semester
       ) || [];
 
-      // Generate HTML untuk print
       const htmlContent = generateKHSHTML(mahasiswa, nilaiSemester, tahunAkademik, semester);
-      printDocument(htmlContent, `KHS_${mahasiswa?.nim}_${tahunAkademik}_${semester}`);
+      const ok = printDocument(htmlContent, `KHS_${mahasiswa?.nim}_${tahunAkademik}_${semester}`);
+      if (!ok) alert('Popup blocker mungkin mencegah jendela print. Silakan izinkan popup untuk situs ini.');
     } catch (error) {
       console.error('Error generating KHS:', error);
       alert('Gagal membuat KHS');
+    } finally {
+      setDownloadLoading(null);
     }
   };
 
   const handleDownloadTranskrip = async () => {
     if (!mahasiswaId || !token) return;
 
+    setDownloadLoading('transkrip');
     try {
       const transkripRes = await getTranskrip(mahasiswaId, token);
       const ipkRes = await getIPK(mahasiswaId, token);
       
       const htmlContent = generateTranskripHTML(mahasiswa, transkripRes.data?.nilai || [], ipkRes.data?.ipk || 0);
-      printDocument(htmlContent, `Transkrip_${mahasiswa?.nim}`);
+      const ok = printDocument(htmlContent, `Transkrip_${mahasiswa?.nim}`);
+      if (!ok) alert('Popup blocker mungkin mencegah jendela print. Silakan izinkan popup untuk situs ini.');
     } catch (error) {
       console.error('Error generating Transkrip:', error);
       alert('Gagal membuat Transkrip');
+    } finally {
+      setDownloadLoading(null);
     }
   };
 
   const handleDownloadSuratKeterangan = () => {
     if (!mahasiswa) return;
 
-    const htmlContent = generateSuratKeteranganHTML(mahasiswa);
-    printDocument(htmlContent, `Surat_Keterangan_Aktif_${mahasiswa?.nim}`);
+    setDownloadLoading('surat');
+    try {
+      const htmlContent = generateSuratKeteranganHTML(mahasiswa);
+      const ok = printDocument(htmlContent, `Surat_Keterangan_Aktif_${mahasiswa?.nim}`);
+      if (!ok) alert('Popup blocker mungkin mencegah jendela print. Silakan izinkan popup untuk situs ini.');
+    } finally {
+      setDownloadLoading(null);
+    }
   };
 
-  const printDocument = (htmlContent: string, filename: string) => {
+  const printDocument = (htmlContent: string, _filename: string): boolean => {
     const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      alert('Popup blocker mungkin mencegah jendela print. Silakan izinkan popup untuk situs ini.');
-      return;
-    }
+    if (!printWindow) return false;
     
     printWindow.document.write(htmlContent);
     printWindow.document.close();
     printWindow.focus();
     
-    // Wait for content to load, then print
     setTimeout(() => {
       printWindow.print();
     }, 250);
+    return true;
   };
 
   const generateKHSHTML = (mhs: any, nilaiList: any[], tahunAkademik: string, semester: string) => {
@@ -127,9 +137,9 @@ export default function DokumenPage() {
     let totalBobot = 0;
     let totalSks = 0;
     nilaiList.forEach((nilai) => {
-      if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.krs?.matakuliah?.sks) {
-        totalBobot += nilai.bobot * nilai.krs.matakuliah.sks;
-        totalSks += nilai.krs.matakuliah.sks;
+      if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
+        totalBobot += nilai.bobot * nilai.matakuliah.sks;
+        totalSks += nilai.matakuliah.sks;
       }
     });
     const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : '0.00';
@@ -164,7 +174,7 @@ export default function DokumenPage() {
           <table>
             <tr><td>NIM</td><td>${mhs?.nim || '-'}</td></tr>
             <tr><td>Nama</td><td>${mhs?.nama || '-'}</td></tr>
-            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? mhs.program.nama : mhs?.program || '-'}</td></tr>
+            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
             <tr><td>Semester</td><td>${mhs?.semester || '-'}</td></tr>
           </table>
         </div>
@@ -184,9 +194,9 @@ export default function DokumenPage() {
             ${nilaiList.map((nilai, idx) => `
               <tr>
                 <td>${idx + 1}</td>
-                <td>${nilai.krs?.matakuliah?.kode || '-'}</td>
-                <td>${nilai.krs?.matakuliah?.nama || '-'}</td>
-                <td>${nilai.krs?.matakuliah?.sks || 0}</td>
+                <td>${nilai.matakuliah?.kode || '-'}</td>
+                <td>${nilai.matakuliah?.nama || '-'}</td>
+                <td>${nilai.matakuliah?.sks || 0}</td>
                 <td>${nilai.nilaiAkhir || '-'}</td>
                 <td>${nilai.grade || '-'}</td>
                 <td>${nilai.bobot || '-'}</td>
@@ -213,7 +223,7 @@ export default function DokumenPage() {
     // Group by semester
     const groupedBySemester: Record<string, any[]> = {};
     nilaiList.forEach((nilai) => {
-      const key = `${nilai.krs?.tahunAkademik || '-'}|${nilai.krs?.semester || '-'}`;
+      const key = `${nilai.tahunAkademik || '-'}|${nilai.semester || '-'}`;
       if (!groupedBySemester[key]) groupedBySemester[key] = [];
       groupedBySemester[key].push(nilai);
     });
@@ -248,7 +258,7 @@ export default function DokumenPage() {
           <table>
             <tr><td>NIM</td><td>${mhs?.nim || '-'}</td></tr>
             <tr><td>Nama</td><td>${mhs?.nama || '-'}</td></tr>
-            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? mhs.program.nama : mhs?.program || '-'}</td></tr>
+            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
             <tr><td>Tahun Masuk</td><td>${mhs?.tahunMasuk || '-'}</td></tr>
           </table>
         </div>
@@ -257,9 +267,9 @@ export default function DokumenPage() {
           let totalBobot = 0;
           let totalSks = 0;
           nilaiSemester.forEach((nilai) => {
-            if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.krs?.matakuliah?.sks) {
-              totalBobot += nilai.bobot * nilai.krs.matakuliah.sks;
-              totalSks += nilai.krs.matakuliah.sks;
+            if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
+              totalBobot += nilai.bobot * nilai.matakuliah.sks;
+              totalSks += nilai.matakuliah.sks;
             }
           });
           const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : '0.00';
@@ -282,9 +292,9 @@ export default function DokumenPage() {
                 ${nilaiSemester.map((nilai, idx) => `
                   <tr>
                     <td>${idx + 1}</td>
-                    <td>${nilai.krs?.matakuliah?.kode || '-'}</td>
-                    <td>${nilai.krs?.matakuliah?.nama || '-'}</td>
-                    <td>${nilai.krs?.matakuliah?.sks || 0}</td>
+                    <td>${nilai.matakuliah?.kode || '-'}</td>
+                    <td>${nilai.matakuliah?.nama || '-'}</td>
+                    <td>${nilai.matakuliah?.sks || 0}</td>
                     <td>${nilai.nilaiAkhir || '-'}</td>
                     <td>${nilai.grade || '-'}</td>
                     <td>${nilai.bobot || '-'}</td>
@@ -342,7 +352,7 @@ export default function DokumenPage() {
             <table>
               <tr><td>NIM</td><td>: ${mhs?.nim || '-'}</td></tr>
               <tr><td>Nama</td><td>: ${mhs?.nama || '-'}</td></tr>
-              <tr><td>Program Studi</td><td>: ${typeof mhs?.program === 'object' ? mhs.program.nama : mhs?.program || '-'}</td></tr>
+              <tr><td>Program Studi</td><td>: ${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
               <tr><td>Semester</td><td>: ${mhs?.semester || '-'}</td></tr>
               <tr><td>Status</td><td>: ${mhs?.statusMahasiswa === 'aktif' ? 'Aktif' : mhs?.statusMahasiswa || 'Aktif'}</td></tr>
             </table>
@@ -435,11 +445,20 @@ export default function DokumenPage() {
           </div>
           <button
             onClick={handleDownloadKHS}
-            disabled={!selectedSemester}
+            disabled={!selectedSemester || downloadLoading !== null}
             className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-teal-500 text-white font-medium rounded-lg hover:bg-teal-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="h-5 w-5" />
-            Download KHS
+            {downloadLoading === 'khs' ? (
+              <>
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Memproses...
+              </>
+            ) : (
+              <>
+                <Download className="h-5 w-5" />
+                Download KHS
+              </>
+            )}
           </button>
         </div>
 
@@ -459,10 +478,20 @@ export default function DokumenPage() {
           </p>
           <button
             onClick={handleDownloadTranskrip}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-cyan-500 text-white font-medium rounded-lg hover:bg-cyan-600 transition-colors"
+            disabled={downloadLoading !== null}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-cyan-500 text-white font-medium rounded-lg hover:bg-cyan-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="h-5 w-5" />
-            Download Transkrip
+            {downloadLoading === 'transkrip' ? (
+              <>
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Memproses...
+              </>
+            ) : (
+              <>
+                <Download className="h-5 w-5" />
+                Download Transkrip
+              </>
+            )}
           </button>
         </div>
 
@@ -482,10 +511,20 @@ export default function DokumenPage() {
           </p>
           <button
             onClick={handleDownloadSuratKeterangan}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 text-white font-medium rounded-lg hover:bg-emerald-600 transition-colors"
+            disabled={downloadLoading !== null}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 text-white font-medium rounded-lg hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <Download className="h-5 w-5" />
-            Download Surat
+            {downloadLoading === 'surat' ? (
+              <>
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Memproses...
+              </>
+            ) : (
+              <>
+                <Download className="h-5 w-5" />
+                Download Surat
+              </>
+            )}
           </button>
         </div>
       </div>

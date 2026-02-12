@@ -351,11 +351,18 @@ export async function getDosenByNidn(nidn: string, token: string) {
   }
 }
 
-export async function getJadwalDosen(dosenId: number, token: string, tahunAkademik?: string, semester?: string) {
+export async function getJadwalDosen(
+  dosenId: number,
+  token: string,
+  tahunAkademik?: string,
+  semester?: string,
+  options?: { includeEnded?: boolean }
+) {
   let url = `/api/siakad/jadwal/dosen/${dosenId}`;
   const params = new URLSearchParams();
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
+  if (options?.includeEnded) params.set('includeEnded', 'true');
   if (params.toString()) url += `?${params.toString()}`;
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
@@ -445,6 +452,14 @@ export async function getBimbinganByDosen(
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
+export async function getBimbinganByMahasiswa(mahasiswaId: number, token: string) {
+  return apiRequest<{ data: any[] }>(
+    `/api/siakad/bimbingan/mahasiswa/${mahasiswaId}`,
+    {},
+    token
+  );
+}
+
 export async function createBimbingan(
   token: string,
   data: { dosenId: number; mahasiswaId: number; tanggal: string; catatan: string }
@@ -474,6 +489,15 @@ export async function getNilaiInputList(dosenId: number, token: string, jadwalId
       rows: Array<{ mahasiswa: any; matakuliah: any; tahunAkademik: string; semester: string; nilai: any }>;
     };
   }>(`/api/siakad/dosen/${dosenId}/nilai-input?jadwalId=${jadwalId}`, {}, token);
+}
+
+export async function getNilaiHistory(dosenId: number, token: string, jadwalId: number) {
+  return apiRequest<{
+    data: {
+      jadwal: any;
+      rows: Array<{ mahasiswa: any; matakuliah: any; tahunAkademik: string; semester: string; nilai: any }>;
+    };
+  }>(`/api/siakad/dosen/${dosenId}/nilai-history?jadwalId=${jadwalId}`, {}, token);
 }
 
 export async function submitNilai(
@@ -543,10 +567,40 @@ export async function getLaporanMengajar(
   }>(url, {}, token);
 }
 
-export async function getMateriAjarList(dosenId: number, token: string, jadwalId?: number) {
-  let url = `/api/siakad/dosen/${dosenId}/materi-ajar`;
-  if (jadwalId) url += `?jadwalId=${jadwalId}`;
-  return apiRequest<{ data: any[]; jadwalList?: any[] }>(url, {}, token);
+export type MateriAjarPagination = { page: number; pageSize: number; total: number; pageCount: number };
+
+/** Daftar jadwal dosen untuk filter materi ajar (ringan). */
+export async function getMateriAjarJadwal(
+  dosenId: number,
+  token: string,
+  tahunAkademik?: string,
+  semester?: string
+) {
+  let url = `/api/siakad/dosen/${dosenId}/materi-ajar/jadwal`;
+  const params = new URLSearchParams();
+  if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
+  if (semester) params.set('semester', semester);
+  if (params.toString()) url += `?${params.toString()}`;
+  return apiRequest<{ data: any[] }>(url, {}, token);
+}
+
+export async function getMateriAjarList(
+  dosenId: number,
+  token: string,
+  jadwalId?: number,
+  page = 1,
+  pageSize = 10,
+  tahunAkademik?: string,
+  semester?: string
+) {
+  const params = new URLSearchParams();
+  if (jadwalId) params.set('jadwalId', String(jadwalId));
+  if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
+  if (semester) params.set('semester', semester);
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  const url = `/api/siakad/dosen/${dosenId}/materi-ajar?${params.toString()}`;
+  return apiRequest<{ data: any[]; jadwalList?: any[]; pagination: MateriAjarPagination }>(url, {}, token);
 }
 
 export async function createMateriAjar(
@@ -561,6 +615,9 @@ export async function createMateriAjar(
     tanggal?: string;
     link?: string;
     fileId?: number;
+    videoUrl?: string;
+    embedCode?: string;
+    tampilkanKeMahasiswa?: boolean;
   }
 ) {
   return apiRequest<{ data: any; message: string }>(`/api/siakad/dosen/${dosenId}/materi-ajar`, {
@@ -569,20 +626,276 @@ export async function createMateriAjar(
   }, token);
 }
 
+export async function updateMateriAjar(
+  dosenId: number,
+  materiAjarId: number,
+  token: string,
+  data: {
+    jenis?: string;
+    judul?: string;
+    deskripsi?: string;
+    pertemuanKe?: number;
+    tanggal?: string;
+    link?: string;
+    fileId?: number | null;
+    videoUrl?: string;
+    embedCode?: string;
+    tampilkanKeMahasiswa?: boolean;
+  }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/dosen/${dosenId}/materi-ajar/${materiAjarId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    },
+    token
+  );
+}
+
 export async function getMateriAjarMahasiswa(
   mahasiswaId: number,
   token: string,
   tahunAkademik?: string,
   semester?: string,
-  jadwalId?: number
+  jadwalId?: number,
+  page = 1,
+  pageSize = 10
 ) {
   let url = `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar`;
   const params = new URLSearchParams();
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
   if (jadwalId) params.set('jadwalId', String(jadwalId));
+  params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
   if (params.toString()) url += `?${params.toString()}`;
-  return apiRequest<{ data: any[]; jadwalList: any[] }>(url, {}, token);
+  return apiRequest<{ data: any[]; jadwalList: any[]; pagination: MateriAjarPagination }>(url, {}, token);
+}
+
+export async function getMateriAjarProgress(mahasiswaId: number, token: string, jadwalId?: number) {
+  let url = `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/progress`;
+  if (jadwalId) url += `?jadwalId=${jadwalId}`;
+  return apiRequest<{ data: Record<number, { status: string; progress: number; lastAccessed: string | null; timeSpent: number }> }>(url, {}, token);
+}
+
+export async function markMateriAjarRead(
+  mahasiswaId: number,
+  materiAjarId: number,
+  token: string,
+  status: 'unread' | 'reading' | 'completed' = 'completed',
+  progress: number = 100,
+  timeSpent: number = 0
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/mark-read`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ status, progress, timeSpent }),
+    },
+    token
+  );
+}
+
+export async function getMateriAjarComments(materiAjarId: number, token: string) {
+  return apiRequest<{ data: any[] }>(
+    `/api/siakad/materi-ajar/${materiAjarId}/comments`,
+    {},
+    token
+  );
+}
+
+export async function getMateriAjarMentionables(materiAjarId: number, token: string) {
+  return apiRequest<{ data: { mahasiswa: { id: number; nama: string; nim?: string }[]; dosen: { id: number; nama: string; nidn?: string }[] } }>(
+    `/api/siakad/materi-ajar/${materiAjarId}/mentionables`,
+    {},
+    token
+  );
+}
+
+export async function createMateriAjarCommentMahasiswa(
+  mahasiswaId: number,
+  materiAjarId: number,
+  token: string,
+  data: {
+    content: string;
+    parentCommentId?: number;
+    mentionedMahasiswaIds?: number[];
+    mentionedDosenIds?: number[];
+  }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/comments`,
+    {
+      method: 'POST',
+      body: JSON.stringify(data),
+    },
+    token
+  );
+}
+
+export async function createMateriAjarCommentDosen(
+  dosenId: number,
+  materiAjarId: number,
+  token: string,
+  data: {
+    content: string;
+    parentCommentId?: number;
+    mentionedMahasiswaIds?: number[];
+    mentionedDosenIds?: number[];
+  }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/dosen/${dosenId}/materi-ajar/${materiAjarId}/comments`,
+    {
+      method: 'POST',
+      body: JSON.stringify(data),
+    },
+    token
+  );
+}
+
+// Notifikasi diskusi (balasan & mention)
+export async function getNotificationsMahasiswa(
+  mahasiswaId: number,
+  token: string,
+  opts?: { limit?: number; unreadOnly?: boolean }
+) {
+  const params = new URLSearchParams();
+  if (opts?.limit) params.set('limit', String(opts.limit));
+  if (opts?.unreadOnly) params.set('unreadOnly', 'true');
+  const q = params.toString();
+  return apiRequest<{ data: any[]; unreadCount: number }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/notifications${q ? `?${q}` : ''}`,
+    {},
+    token
+  );
+}
+
+export async function markNotificationReadMahasiswa(mahasiswaId: number, notificationId: number, token: string) {
+  return apiRequest<{ data: { read: boolean }; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/notifications/${notificationId}/read`,
+    { method: 'PATCH' },
+    token
+  );
+}
+
+export async function markAllNotificationsReadMahasiswa(mahasiswaId: number, token: string) {
+  return apiRequest<{ data: { read: boolean }; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/notifications/read-all`,
+    { method: 'PATCH' },
+    token
+  );
+}
+
+export async function getNotificationsDosen(
+  dosenId: number,
+  token: string,
+  opts?: { limit?: number; unreadOnly?: boolean }
+) {
+  const params = new URLSearchParams();
+  if (opts?.limit) params.set('limit', String(opts.limit));
+  if (opts?.unreadOnly) params.set('unreadOnly', 'true');
+  const q = params.toString();
+  return apiRequest<{ data: any[]; unreadCount: number }>(
+    `/api/siakad/dosen/${dosenId}/notifications${q ? `?${q}` : ''}`,
+    {},
+    token
+  );
+}
+
+export async function markNotificationReadDosen(dosenId: number, notificationId: number, token: string) {
+  return apiRequest<{ data: { read: boolean }; message: string }>(
+    `/api/siakad/dosen/${dosenId}/notifications/${notificationId}/read`,
+    { method: 'PATCH' },
+    token
+  );
+}
+
+export async function markAllNotificationsReadDosen(dosenId: number, token: string) {
+  return apiRequest<{ data: { read: boolean }; message: string }>(
+    `/api/siakad/dosen/${dosenId}/notifications/read-all`,
+    { method: 'PATCH' },
+    token
+  );
+}
+
+export async function getMateriAjarBookmarkIds(mahasiswaId: number, token: string) {
+  return apiRequest<{ data: number[] }>(`/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/bookmark-ids`, {}, token);
+}
+
+export async function toggleMateriAjarBookmark(mahasiswaId: number, materiAjarId: number, token: string) {
+  return apiRequest<{ data: { bookmarked: boolean }; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/bookmark`,
+    { method: 'POST' },
+    token
+  );
+}
+
+export async function submitMateriAjarRating(
+  mahasiswaId: number,
+  materiAjarId: number,
+  token: string,
+  data: { rating: number; feedback?: string }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/rating`,
+    { method: 'POST', body: JSON.stringify(data) },
+    token
+  );
+}
+
+export type MateriAjarRatingItem = { id: number; rating: number; feedback?: string; mahasiswa?: { id: number; nama?: string; nim?: string } };
+
+export async function getMateriAjarRating(materiAjarId: number, token: string) {
+  return apiRequest<{ data: { average: number; count: number; ratings?: MateriAjarRatingItem[] } }>(
+    `/api/siakad/materi-ajar/${materiAjarId}/rating`,
+    {},
+    token
+  );
+}
+
+/** Rating rata-rata + jumlah diskusi per materi (untuk list). ids = array materi id. */
+export async function getMateriAjarStats(
+  ids: number[],
+  token: string
+): Promise<{ data: Record<number, { average: number; ratingCount: number; commentCount: number }> }> {
+  if (ids.length === 0) return { data: {} };
+  const q = ids.join(',');
+  return apiRequest(
+    `/api/siakad/materi-ajar/stats?ids=${encodeURIComponent(q)}`,
+    {},
+    token
+  );
+}
+
+export async function getMyMateriAjarRating(mahasiswaId: number, materiAjarId: number, token: string) {
+  return apiRequest<{ data: { rating: number; feedback?: string } | null }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/rating`,
+    {},
+    token
+  );
+}
+
+export async function logMateriAjarDownload(
+  mahasiswaId: number,
+  materiAjarId: number,
+  token: string,
+  fileUrl?: string
+) {
+  return apiRequest<{ data: { logged: boolean }; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/${materiAjarId}/download-log`,
+    { method: 'POST', body: JSON.stringify({ fileUrl }) },
+    token
+  );
+}
+
+export async function getMateriAjarDownloadedIds(mahasiswaId: number, token: string) {
+  return apiRequest<{ data: number[] }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/downloaded-ids`,
+    {},
+    token
+  );
 }
 
 export async function getAbsensiMahasiswa(

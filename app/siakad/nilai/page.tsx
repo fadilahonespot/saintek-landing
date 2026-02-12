@@ -5,11 +5,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { getMahasiswaByUser, getTranskrip, getIPK, getIPS } from '../lib/api';
 import { FileText, Award, GraduationCap, TrendingUp, Info } from 'lucide-react';
 import { showToast } from '../components/Toast';
+import { SkeletonTable } from '../components/SkeletonLoader';
+import type { Nilai } from '../types';
 
 export default function NilaiPage() {
   const { token } = useAuth();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
-  const [transkrip, setTranskrip] = useState<any[]>([]);
+  const [transkrip, setTranskrip] = useState<Nilai[]>([]);
   const [ipk, setIpk] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [filterTahunAkademik, setFilterTahunAkademik] = useState<string>('');
@@ -82,11 +84,12 @@ export default function NilaiPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">Memuat data...</p>
+      <div>
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900">Nilai</h1>
+          <p className="text-slate-600 mt-2">Daftar nilai akademik Anda</p>
         </div>
+        <SkeletonTable rows={8} />
       </div>
     );
   }
@@ -94,7 +97,7 @@ export default function NilaiPage() {
   // Group by semester
   const groupedBySemester: Record<string, { nilai: any[]; ips: number | null }> = {};
   transkrip.forEach((nilai) => {
-    const key = `${nilai.krs?.tahunAkademik || '-'} - ${nilai.krs?.semester || '-'}`;
+    const key = `${nilai.tahunAkademik || '-'} - ${nilai.semester || '-'}`;
     if (!groupedBySemester[key]) {
       groupedBySemester[key] = { nilai: [], ips: null };
     }
@@ -103,10 +106,10 @@ export default function NilaiPage() {
 
   // Daftar unik untuk filter dropdown
   const tahunAkademikOptions = Array.from(
-    new Set(transkrip.map((n) => n.krs?.tahunAkademik).filter(Boolean))
+    new Set(transkrip.map((n) => n.tahunAkademik).filter(Boolean))
   ).sort() as string[];
   const semesterOptions = Array.from(
-    new Set(transkrip.map((n) => n.krs?.semester).filter(Boolean))
+    new Set(transkrip.map((n) => n.semester).filter(Boolean))
   ).filter((s) => s === 'ganjil' || s === 'genap');
 
   // Filter tampilan
@@ -245,9 +248,9 @@ export default function NilaiPage() {
               let totalSks = 0;
               
               nilaiList.forEach((nilai) => {
-                if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.krs?.matakuliah?.sks) {
-                  totalBobot += nilai.bobot * nilai.krs.matakuliah.sks;
-                  totalSks += nilai.krs.matakuliah.sks;
+                if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
+                  totalBobot += nilai.bobot * nilai.matakuliah.sks;
+                  totalSks += nilai.matakuliah.sks;
                 }
               });
               
@@ -281,27 +284,27 @@ export default function NilaiPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {nilaiList.map((nilai) => (
-                        <tr key={nilai.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 text-slate-700">{nilai.krs?.matakuliah?.kode || '-'}</td>
+                      {nilaiList.map((nilai, idx) => (
+                        <tr key={nilai.id ?? `kosong-${nilai.matakuliah?.id}-${nilai.tahunAkademik}-${nilai.semester}-${idx}`} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.kode || '-'}</td>
                           <td className="px-4 py-3">
-                            <p className="font-medium text-slate-900">{nilai.krs?.matakuliah?.nama || '-'}</p>
+                            <p className="font-medium text-slate-900">{nilai.matakuliah?.nama || '-'}</p>
                           </td>
-                          <td className="px-4 py-3 text-slate-700">{nilai.krs?.matakuliah?.sks || 0}</td>
+                          <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.sks || 0}</td>
                           <td className="px-4 py-3 text-slate-700">{nilai.nilaiAkhir ?? '-'}</td>
                           <td className="px-4 py-3">
-                            {nilai.grade && (
-                              <span className={`inline-flex px-2 py-1 rounded text-sm font-medium ${getGradeColor(nilai.grade)}`}>
-                                {formatGrade(nilai.grade)}
+                            {(nilai.grade || nilai.statusNilai === 'kosong') && (
+                              <span className={`inline-flex px-2 py-1 rounded text-sm font-medium ${getGradeColor(nilai.grade || 'E')}`}>
+                                {formatGrade(nilai.grade || 'E')}
                               </span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-slate-700">{nilai.bobot ?? '-'}</td>
                           <td className="px-4 py-3">
                             <span className={`inline-flex px-2 py-1 rounded text-xs font-medium ${
-                              nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                              nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : nilai.statusNilai === 'kosong' ? 'bg-amber-100 text-amber-700' : 'bg-yellow-100 text-yellow-700'
                             }`}>
-                              {nilai.statusNilai === 'final' ? 'Final' : 'Proses'}
+                              {nilai.statusNilai === 'final' ? 'Final' : nilai.statusNilai === 'kosong' ? 'Kosong' : 'Proses'}
                             </span>
                           </td>
                         </tr>

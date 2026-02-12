@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDosenByNidn, getJadwalDosen, getAbsensiList, submitAbsensi } from '../../lib/api';
 import { ClipboardCheck, Save, Loader2, Calendar } from 'lucide-react';
@@ -8,12 +9,15 @@ import { showToast } from '../../components/Toast';
 
 export default function DosenAbsensiPage() {
   const { user, token } = useAuth();
+  const searchParams = useSearchParams();
   const [dosen, setDosen] = useState<any>(null);
-  const [tahunAkademik, setTahunAkademik] = useState('2025/2026');
-  const [semester, setSemester] = useState('ganjil');
+  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '2025/2026');
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || 'ganjil');
   const [jadwalList, setJadwalList] = useState<any[]>([]);
-  const [selectedJadwalId, setSelectedJadwalId] = useState<string>('');
+  const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
   const [tanggal, setTanggal] = useState(() => {
+    const fromUrl = searchParams.get('tanggal');
+    if (fromUrl && /^\d{4}-\d{2}-\d{2}$/.test(fromUrl)) return fromUrl;
     const d = new Date();
     return d.toISOString().slice(0, 10);
   });

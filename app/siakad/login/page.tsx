@@ -49,8 +49,14 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-cyan-50 px-4">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center login-tech-campus-bg px-4 overflow-hidden relative">
+      {/* Campus building background - subtle layer */}
+      <div
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-[0.1] blur-[2px]"
+        style={{ backgroundImage: "url('/gedung-depan.jpg')" }}
+        aria-hidden
+      />
+      <div className="relative z-10 w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-slate-200">
           {/* Header */}
           <div className="text-center mb-8">
@@ -137,9 +143,9 @@ export default function LoginPage() {
           {/* Info */}
           <div className="mt-6 p-4 rounded-lg bg-slate-50 border border-slate-200">
             <p className="text-xs text-slate-600 text-center">
-              <strong>Catatan:</strong> Mahasiswa: NIM; Dosen: NIDN. Password default sama dengan username. Hubungi admin untuk reset.
+              <strong>Catatan:</strong> Mahasiswa: NIM; Dosen: NIDN. Password default adalah NIM/NIDN. Anda bisa meresetnya setelah login.
               <br />
-              Silakan hubungi admin jika mengalami masalah login.
+              Silakan hubungi admin jika lupa password atau mengalami masalah login.
             </p>
           </div>
         </div>

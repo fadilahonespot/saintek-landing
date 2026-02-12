@@ -6,6 +6,7 @@ import { getMahasiswaByUser } from '../lib/api';
 import { User, Mail, Phone, MapPin, Calendar, GraduationCap, BookOpen, Award, Edit, Shield, KeyRound } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../components/Toast';
+import { SkeletonProfile } from '../components/SkeletonLoader';
 
 export default function ProfilePage() {
   const { user, token } = useAuth();
@@ -59,14 +60,7 @@ export default function ProfilePage() {
   }, [token]);
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">Memuat data...</p>
-        </div>
-      </div>
-    );
+    return <SkeletonProfile />;
   }
 
   const formatDate = (dateString: string | null) => {
@@ -126,9 +120,27 @@ export default function ProfilePage() {
       {/* Profile Header */}
       <div className="bg-white rounded-xl border border-slate-200 p-6 mb-6 shadow-sm">
         <div className="flex items-start gap-6">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center text-white text-3xl font-bold">
-            {mahasiswa?.nama?.charAt(0)?.toUpperCase() || user?.username?.charAt(0)?.toUpperCase() || 'M'}
-          </div>
+          {(() => {
+            const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337';
+            const foto = mahasiswa?.foto;
+            const fotoUrl = foto?.url || (typeof foto === 'string' ? foto : null);
+            
+            if (fotoUrl) {
+              const imageUrl = fotoUrl.startsWith('http') ? fotoUrl : `${STRAPI_URL}${fotoUrl}`;
+              return (
+                <img
+                  src={imageUrl}
+                  alt={mahasiswa?.nama || 'Foto Profil'}
+                  className="w-24 h-24 rounded-full object-cover border-2 border-slate-200"
+                />
+              );
+            }
+            return (
+              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center text-white text-3xl font-bold">
+                {mahasiswa?.nama?.charAt(0)?.toUpperCase() || user?.username?.charAt(0)?.toUpperCase() || 'M'}
+              </div>
+            );
+          })()}
           <div className="flex-1">
             <h2 className="text-2xl font-bold text-slate-900 mb-2">
               {mahasiswa?.nama || user?.username || '-'}

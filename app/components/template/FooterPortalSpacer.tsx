@@ -15,7 +15,7 @@ export function FooterPortalSpacer({ children }: { children: React.ReactNode }) 
     pathname !== '/siakad/lupa-password';
 
   return (
-    <div className={isPortalSiakad ? 'ml-64' : ''}>
+    <div className={isPortalSiakad ? 'md:ml-64' : ''}>
       {children}
     </div>
   );

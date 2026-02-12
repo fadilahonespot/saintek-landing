@@ -1,16 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getMahasiswaByUser, getKRSMahasiswa, validateKRS, ajukanKRS, getMatakuliah, getTahunAkademikAktif } from '../lib/api';
-import { BookOpen, Plus, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
+import { BookOpen, Plus, AlertCircle } from 'lucide-react';
 import { showToast } from '../components/Toast';
+import { useConfirm } from '../hooks/useConfirm';
+import ConfirmDialog from '../components/ConfirmDialog';
+import StatusBadge from '../components/StatusBadge';
+import { formatDate, formatStatusKRS } from '../utils/format';
+import type { KRS } from '../types';
 
 export default function KRSPage() {
   const { token } = useAuth();
+  const confirm = useConfirm();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
   const [mahasiswa, setMahasiswa] = useState<any>(null); // Simpan data mahasiswa lengkap
-  const [krsList, setKrsList] = useState<any[]>([]);
+  const [krsList, setKrsList] = useState<KRS[]>([]);
   const [matakuliahList, setMatakuliahList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -138,11 +144,21 @@ export default function KRSPage() {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = useCallback(async () => {
     if (!mahasiswaId || !token || formData.matakuliahIds.length === 0 || !formData.tahunAkademik) {
-      alert('Lengkapi semua field');
+      showToast('Lengkapi semua field', 'error');
       return;
     }
+
+    const confirmed = await confirm.confirm({
+      title: 'Konfirmasi Pengajuan KRS',
+      message: `Apakah Anda yakin ingin mengajukan ${formData.matakuliahIds.length} mata kuliah untuk semester ${formData.semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${formData.tahunAkademik}?`,
+      confirmText: 'Ya, Ajukan',
+      cancelText: 'Batal',
+      type: 'info',
+    });
+
+    if (!confirmed) return;
 
     setSubmitting(true);
     try {
@@ -171,24 +187,17 @@ export default function KRSPage() {
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [mahasiswaId, token, formData, confirm]);
 
-  const getStatusBadge = (status: string) => {
-    const badges: Record<string, { icon: typeof Clock; color: string; label: string }> = {
-      pending: { icon: Clock, color: 'bg-amber-100 text-amber-800', label: 'Menunggu' },
-      approved: { icon: CheckCircle2, color: 'bg-emerald-100 text-emerald-700', label: 'Disetujui' },
-      rejected: { icon: XCircle, color: 'bg-red-100 text-red-700', label: 'Ditolak' },
-      cancelled: { icon: XCircle, color: 'bg-slate-100 text-slate-600', label: 'Dibatalkan' },
-    };
-    const badge = badges[status] || badges.pending;
-    const Icon = badge.icon;
-    return (
-      <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium ${badge.color}`}>
-        <Icon className="h-4 w-4" />
-        {badge.label}
-      </span>
-    );
-  };
+  // Memoize sorted KRS list (terbaru ke terlama berdasarkan createdAt)
+  const sortedKRS = useMemo(() => {
+    return [...krsList].sort((a, b) => {
+      // Sort by createdAt descending (terbaru ke terlama)
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA; // Descending order
+    });
+  }, [krsList]);
 
   if (loading) {
     return (
@@ -202,7 +211,18 @@ export default function KRSPage() {
   }
 
   return (
-    <div>
+    <>
+      <ConfirmDialog
+        isOpen={confirm.isOpen}
+        title={confirm.title}
+        message={confirm.message}
+        confirmText={confirm.confirmText}
+        cancelText={confirm.cancelText}
+        type={confirm.type}
+        onConfirm={() => confirm.onConfirm?.()}
+        onCancel={() => confirm.onCancel?.()}
+      />
+      <div>
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Kartu Rencana Studi</h1>
@@ -361,18 +381,26 @@ export default function KRSPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {krsList.map((krs) => (
+                {sortedKRS.map((krs) => (
                   <tr key={krs.id} className="hover:bg-slate-50">
                     <td className="px-6 py-4">
-                      <p className="font-medium text-slate-900">{krs.matakuliah?.nama || '-'}</p>
-                      <p className="text-sm text-slate-600">{krs.matakuliah?.kode || ''} • {krs.matakuliah?.sks || 0} SKS</p>
+                      <p className="font-medium text-slate-900">
+                        {typeof krs.matakuliah === 'object' && krs.matakuliah ? (krs.matakuliah as { nama?: string }).nama : '-'}
+                      </p>
+                      <p className="text-sm text-slate-600">
+                        {typeof krs.matakuliah === 'object' && krs.matakuliah
+                          ? `${(krs.matakuliah as { kode?: string }).kode || ''} • ${(krs.matakuliah as { sks?: number }).sks ?? 0} SKS`
+                          : ''}
+                      </p>
                     </td>
                     <td className="px-6 py-4 text-slate-700">
                       {krs.tahunAkademik} / {krs.semester}
                     </td>
-                    <td className="px-6 py-4">{getStatusBadge(krs.statusKrs)}</td>
+                    <td className="px-6 py-4">
+                      <StatusBadge status={krs.statusKrs} />
+                    </td>
                     <td className="px-6 py-4 text-slate-600">
-                      {krs.tanggalPengajuan ? new Date(krs.tanggalPengajuan).toLocaleDateString('id-ID') : '-'}
+                      {krs.createdAt ? formatDate(krs.createdAt) : '-'}
                     </td>
                   </tr>
                 ))}
@@ -382,5 +410,6 @@ export default function KRSPage() {
         )}
       </div>
     </div>
+    </>
   );
 }

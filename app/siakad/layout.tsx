@@ -7,6 +7,7 @@ import { GraduationCap, LayoutDashboard, BookOpen, FileText, LogOut, User, Calen
 import Link from 'next/link';
 import NotificationsDropdown from './components/NotificationsDropdown';
 import Toast from './components/Toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const MAHASISWA_NAV = [
   { href: '/siakad/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -15,6 +16,7 @@ const MAHASISWA_NAV = [
   { href: '/siakad/materi-ajar', icon: Folder, label: 'RPS / Materi Ajar' },
   { href: '/siakad/absensi', icon: Clipboard, label: 'Absensi' },
   { href: '/siakad/nilai', icon: FileText, label: 'Nilai' },
+  { href: '/siakad/bimbingan', icon: BookMarked, label: 'Bimbingan' },
   { href: '/siakad/pengumuman', icon: Bell, label: 'Pengumuman' },
   { href: '/siakad/dokumen', icon: Download, label: 'Dokumen' },
   { href: '/siakad/profile', icon: User, label: 'Profil' },
@@ -192,7 +194,9 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
           <span className="font-semibold text-slate-900">SIAKAD</span>
         </div>
         <div className="p-4 md:p-8">
-          {children}
+          <ErrorBoundary>
+            {children}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

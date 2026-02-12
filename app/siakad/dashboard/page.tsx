@@ -6,17 +6,22 @@ import { getMahasiswaByUser, getIPK, getKRSMahasiswa, getJadwalMahasiswa, getPen
 import { BookOpen, Award, TrendingUp, User, Calendar, Bell, Download, GraduationCap, Folder, Clipboard, Clock, MapPin, AlertCircle, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../components/Toast';
+import { SkeletonStats, SkeletonList } from '../components/SkeletonLoader';
+import type { Mahasiswa, Jadwal, Pengumuman } from '../types';
 
 export default function DashboardPage() {
   const { user, token, isDosen } = useAuth();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
-  const [mahasiswa, setMahasiswa] = useState<any>(null);
+  const [mahasiswa, setMahasiswa] = useState<Mahasiswa | null>(null);
   const [ipk, setIpk] = useState<number | null>(null);
   const [totalKRS, setTotalKRS] = useState(0);
   const [pendingKRS, setPendingKRS] = useState(0);
-  const [jadwalHariIni, setJadwalHariIni] = useState<any[]>([]);
-  const [pengumumanTerbaru, setPengumumanTerbaru] = useState<any[]>([]);
+  const [jadwalHariIni, setJadwalHariIni] = useState<Jadwal[]>([]);
+  const [pengumumanTerbaru, setPengumumanTerbaru] = useState<Pengumuman[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingStats, setLoadingStats] = useState(true);
+  const [loadingJadwal, setLoadingJadwal] = useState(true);
+  const [loadingPengumuman, setLoadingPengumuman] = useState(true);
 
   useEffect(() => {
     async function loadData() {
@@ -56,6 +61,7 @@ export default function DashboardPage() {
         }
 
         // Load IPK
+        setLoadingStats(true);
         try {
           const ipkRes = await getIPK(mhs.id, token);
           setIpk(ipkRes.data?.ipk ?? null);
@@ -68,13 +74,17 @@ export default function DashboardPage() {
           const krsRes = await getKRSMahasiswa(mhs.id, token);
           const krsList = krsRes.data || [];
           setTotalKRS(krsList.length);
-          const pending = krsList.filter((k: any) => k.statusKrs === 'pending');
-          setPendingKRS(pending.length);
+          // Tidak perlu menghitung pending KRS untuk mahasiswa
+          // Notifikasi KRS pending hanya untuk dosen wali
+          setPendingKRS(0);
         } catch {
           // KRS mungkin belum ada
+        } finally {
+          setLoadingStats(false);
         }
 
         // Load jadwal untuk hari ini
+        setLoadingJadwal(true);
         try {
           const jadwalRes = await getJadwalMahasiswa(mhs.id, token);
           const jadwalList = jadwalRes.data || [];
@@ -100,14 +110,19 @@ export default function DashboardPage() {
           setJadwalHariIni(jadwalHariIniFiltered);
         } catch {
           // Jadwal mungkin belum ada
+        } finally {
+          setLoadingJadwal(false);
         }
 
         // Load pengumuman terbaru
+        setLoadingPengumuman(true);
         try {
           const pengumumanRes = await getPengumuman(token, 2, isDosen ? 'dosen' : 'mahasiswa');
           setPengumumanTerbaru(pengumumanRes.data || []);
         } catch {
           // Pengumuman mungkin belum ada
+        } finally {
+          setLoadingPengumuman(false);
         }
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data dashboard', 'error');
@@ -121,10 +136,14 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">Memuat data...</p>
+      <div>
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-slate-900">Dashboard</h1>
+          <p className="text-slate-600 mt-2">Memuat data...</p>
+        </div>
+        <SkeletonStats />
+        <div className="mt-8">
+          <SkeletonList items={3} />
         </div>
       </div>
     );
@@ -166,7 +185,7 @@ export default function DashboardPage() {
         </p>
         {mahasiswa?.program && (
           <p className="text-sm text-slate-500 mt-1">
-            {typeof mahasiswa.program === 'object' ? mahasiswa.program.nama || mahasiswa.program.name : mahasiswa.program}
+            {typeof mahasiswa.program === 'object' ? (mahasiswa.program as { name?: string; nama?: string }).nama ?? mahasiswa.program.name : String(mahasiswa.program)}
             {mahasiswa?.semester && ` • Semester ${mahasiswa.semester}`}
           </p>
         )}
@@ -191,25 +210,29 @@ export default function DashboardPage() {
       )}
 
       {/* Stats cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {stats.map((stat, i) => {
-          const Icon = stat.icon;
-          return (
-            <div
-              key={i}
-              className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow"
-            >
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center`}>
-                  <Icon className="h-6 w-6 text-white" />
+      {loadingStats ? (
+        <SkeletonStats />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          {stats.map((stat, i) => {
+            const Icon = stat.icon;
+            return (
+              <div
+                key={i}
+                className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-center justify-between mb-4">
+                  <div className={`w-12 h-12 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center`}>
+                    <Icon className="h-6 w-6 text-white" />
+                  </div>
                 </div>
+                <p className="text-sm text-slate-600 mb-1">{stat.label}</p>
+                <p className="text-3xl font-bold text-slate-900">{stat.value}</p>
               </div>
-              <p className="text-sm text-slate-600 mb-1">{stat.label}</p>
-              <p className="text-3xl font-bold text-slate-900">{stat.value}</p>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Jadwal Hari Ini & Pengumuman */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
@@ -219,7 +242,16 @@ export default function DashboardPage() {
             <h2 className="text-xl font-semibold text-slate-900">Kelas Hari Ini</h2>
             <Calendar className="h-5 w-5 text-slate-400" />
           </div>
-          {jadwalHariIni.length === 0 ? (
+          {loadingJadwal ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="p-3 rounded-lg border border-slate-200 animate-pulse">
+                  <div className="h-5 bg-slate-200 rounded w-3/4 mb-2" />
+                  <div className="h-4 bg-slate-200 rounded w-1/2" />
+                </div>
+              ))}
+            </div>
+          ) : jadwalHariIni.length === 0 ? (
             <div className="text-center py-8 text-slate-500 text-sm">
               Tidak ada kelas hari ini
             </div>
@@ -283,7 +315,17 @@ export default function DashboardPage() {
             <h2 className="text-xl font-semibold text-slate-900">Pengumuman Terbaru</h2>
             <Bell className="h-5 w-5 text-slate-400" />
           </div>
-          {pengumumanTerbaru.length === 0 ? (
+          {loadingPengumuman ? (
+            <div className="space-y-3">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div key={i} className="p-3 rounded-lg border border-slate-200 animate-pulse">
+                  <div className="h-5 bg-slate-200 rounded w-3/4 mb-2" />
+                  <div className="h-4 bg-slate-200 rounded w-full mb-1" />
+                  <div className="h-3 bg-slate-200 rounded w-24" />
+                </div>
+              ))}
+            </div>
+          ) : pengumumanTerbaru.length === 0 ? (
             <div className="text-center py-8 text-slate-500 text-sm">
               Belum ada pengumuman
             </div>
