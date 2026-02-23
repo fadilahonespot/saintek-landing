@@ -2,12 +2,11 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getJadwalDosen, getTahunAkademikAktif } from '../../lib/api';
+import { getDosenByNidn, getJadwalDosen, getTahunAkademikAktif, getDeadlineNilaiConfig } from '../../lib/api';
 import { Calendar, Clock, MapPin, BookOpen, ChevronLeft, ChevronRight, ClipboardList, FileText, FolderOpen, CalendarPlus } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../../components/Toast';
 import { SkeletonList } from '../../components/SkeletonLoader';
-import { getActiveTahunSemester, getPeriodeSemester } from '../../utils/format';
 
 function buildAbsensiUrl(jadwal: any, date: Date, filterTa?: string, filterSem?: string) {
   const tanggal = date.toISOString().slice(0, 10);
@@ -208,9 +207,9 @@ export default function DosenJadwalPage() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
   const [selectedDate, setSelectedDate] = useState(new Date());
-  const active = getActiveTahunSemester();
-  const [tahunAkademik, setTahunAkademik] = useState<string>(active.tahunAkademik);
-  const [semester, setSemester] = useState<string>(active.semester);
+  const [tahunAkademik, setTahunAkademik] = useState<string>('');
+  const [semester, setSemester] = useState<string>('');
+  const [semesterInfo, setSemesterInfo] = useState<{ periodeMulai: string, periodeAkhir: string } | null>(null);
 
   useEffect(() => {
     if (!token || !user?.username) {
@@ -226,10 +225,11 @@ export default function DosenJadwalPage() {
     setJadwalList([]);
 
     async function loadData() {
+      if (!user?.username || !token) return; // For TS lint
       try {
         const [d, configRes] = await Promise.all([
           getDosenByNidn(user.username, token),
-          getTahunAkademikAktif(token).catch(() => ({ data: { tahunAkademik: active.tahunAkademik, semester: active.semester } })),
+          getTahunAkademikAktif(token).catch(() => ({ data: { tahunAkademik: '', semester: '' } })),
         ]);
         if (cancelled) return;
         if (!d) return;
@@ -237,12 +237,24 @@ export default function DosenJadwalPage() {
         const ta = configRes?.data?.tahunAkademik;
         const sem = configRes?.data?.semester;
         if (ta) setTahunAkademik(ta);
-        if (sem) setSemester(sem);
-        const taFinal = ta || active.tahunAkademik;
-        const semFinal = sem || active.semester;
-        const jadwalRes = await getJadwalDosen(d.id, token, taFinal, semFinal);
-        if (cancelled) return;
-        setJadwalList(jadwalRes.data || []);
+        if (sem) {
+          setSemester(sem);
+          getDeadlineNilaiConfig(token, ta, sem).then((infoRes) => {
+            if (infoRes.data) {
+              setSemesterInfo({
+                periodeMulai: infoRes.data.periodeMulai,
+                periodeAkhir: infoRes.data.periodeAkhir
+              });
+            }
+          });
+        }
+
+        // Coba load jadwal jika ada tahun akademik
+        if (ta && sem) {
+          const jadwalRes = await getJadwalDosen(d.id, token, ta, sem);
+          if (cancelled) return;
+          setJadwalList(jadwalRes.data || []);
+        }
       } catch (error: any) {
         if (cancelled) return;
         showToast(error?.message || 'Gagal memuat jadwal', 'error');
@@ -330,32 +342,30 @@ export default function DosenJadwalPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Jadwal Mengajar</h1>
           <p className="text-slate-600 mt-2">Jadwal perkuliahan yang Anda ampu</p>
-          {(() => {
-            const periode = getPeriodeSemester(tahunAkademik, semester);
-            return periode ? (
-              <p className="text-sm text-slate-500 mt-1">
-                {tahunAkademik} • Semester {semester === 'ganjil' ? 'Ganjil' : 'Genap'} — Periode: {periode.periodeMulai} s.d. {periode.periodeAkhir}
-              </p>
-            ) : null;
-          })()}
+          {tahunAkademik && semester && (
+            <p className="text-sm text-slate-500 mt-1">
+              {tahunAkademik} • Semester {semester === 'ganjil' ? 'Ganjil' : 'Genap'}
+              {semesterInfo && ` — Periode: ${semesterInfo.periodeMulai} s.d. ${semesterInfo.periodeAkhir}`}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-300 p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode('weekly')}
-              className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'weekly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-            >
-              Mingguan
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('daily')}
-              className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'daily' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-            >
-              Harian
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setViewMode('weekly')}
+            className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'weekly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+          >
+            Mingguan
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('daily')}
+            className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'daily' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+          >
+            Harian
+          </button>
         </div>
+      </div>
 
       {jadwalList.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">

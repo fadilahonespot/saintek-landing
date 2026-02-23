@@ -29,24 +29,24 @@ function toGoogleMapsEmbedUrl(
 export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): string {
   if (!url) return "";
   const u = url.trim();
-  
+
   // Invalid: hanya google.com tanpa path maps
   if (u === "https://www.google.com/" || u === "https://google.com/" || u === "https://www.google.com" || u === "https://google.com") {
     console.warn('[Maps] Invalid Google Maps URL:', u);
     return "";
   }
-  
+
   // Sudah format embed lengkap (dari Google Maps Share → Embed a map)
   // Format: https://www.google.com/maps/embed?pb=... (ini yang paling akurat!)
   if (u.includes("/maps/embed") && u.includes("pb=")) {
     return u;
   }
-  
+
   // Format embed sederhana dengan output=embed (kurang akurat, tapi bisa digunakan)
   if (u.includes("output=embed")) {
     return u;
   }
-  
+
   // Short URL Google Maps (maps.app.goo.gl atau goo.gl/maps)
   // Short URL perlu di-resolve ke URL lengkap terlebih dahulu
   // Untuk sementara, kita bisa coba menggunakan format embed dengan short code
@@ -58,14 +58,14 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
     console.warn('[Maps] Instruksi: Buka Google Maps → Share → Embed a map → Copy URL embed');
     return "";
   }
-  
+
   // URL Google Maps biasa, convert ke embed
   // CATATAN: Konversi otomatis mungkin kurang akurat. 
   // Lebih baik gunakan URL embed lengkap dari Google Maps (Share → Embed a map)
   if (u.includes("google.com/maps") || u.includes("maps.google.com")) {
     try {
       const urlObj = new URL(u);
-      
+
       // Coba extract place ID dari URL (format: /place/Name/@lat,lng,zoom/data=!3m1!1e3!4m6!3m5!1sPLACE_ID)
       // Place ID lebih akurat daripada koordinat atau nama tempat
       const placeIdMatch = u.match(/!1s([^!]+)/);
@@ -76,7 +76,7 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
         console.warn('[Maps] Untuk hasil yang lebih akurat, gunakan URL embed lengkap dari Google Maps');
         return `https://www.google.com/maps?q=place_id:${encodeURIComponent(placeId)}&output=embed`;
       }
-      
+
       // Extract koordinat dari URL (format: /place/Name/@lat,lng,zoom)
       const coordMatch = u.match(/@(-?\d+\.?\d*),(-?\d+\.?\d*)/);
       if (coordMatch) {
@@ -87,7 +87,7 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
         // Gunakan format embed dengan koordinat
         return `https://www.google.com/maps?q=${lat},${lng}&output=embed`;
       }
-      
+
       // Extract place name dari path (sebelum @ jika ada)
       const placeMatch = urlObj.pathname.match(/\/place\/([^\/@]+)/);
       if (placeMatch) {
@@ -97,7 +97,7 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
         // Gunakan format embed dengan query place name
         return `https://www.google.com/maps?q=${encodeURIComponent(placeName)}&output=embed`;
       }
-      
+
       // Extract query parameter q=
       const query = urlObj.searchParams.get("q");
       if (query) {
@@ -105,7 +105,7 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
         console.warn('[Maps] Untuk hasil yang lebih akurat, gunakan URL embed lengkap dari Google Maps');
         return `https://www.google.com/maps?q=${encodeURIComponent(query)}&output=embed`;
       }
-      
+
       // Fallback: tambahkan output=embed ke URL yang ada
       console.warn('[Maps] Menggunakan fallback konversi (mungkin kurang akurat)');
       console.warn('[Maps] Untuk hasil yang lebih akurat, gunakan URL embed lengkap dari Google Maps');
@@ -115,7 +115,7 @@ export function toGoogleMapsEmbedUrlSimple(url: string | undefined | null): stri
       return "";
     }
   }
-  
+
   // Bukan URL Google Maps yang valid, return kosong
   console.warn('[Maps] Not a valid Google Maps URL:', u);
   return "";
@@ -164,6 +164,7 @@ export type CampusLandingData = {
     email: string;
     hours: string;
     mapUrl: string;
+    whatsappNumber: string;
     social: Array<{ name: string; url: string; icon: string }>;
   };
   agenda: { title: string; subtitle: string; items: Array<{ title: string; dateFrom: string; dateTo?: string; location: string; slug: string; poster?: string }> };
@@ -174,8 +175,18 @@ export type CampusLandingData = {
     subtitle: string;
     items: Array<{ quote: string; name: string; program: string; photo?: string }>;
   };
-  facilities: { title: string; subtitle: string; items: Array<{ title: string; description: string; icon: string }> };
-  programs: Array<{ name: string; slug: string; faculty?: string }>;
+  facilities: { title: string; subtitle: string; items: Array<{ title: string; description: string; image?: string }> };
+  programs: Array<{
+    name: string; slug: string; faculty?: string; namaKaprodi?: string; nidnKaprodi?: string; description?: string;
+    akreditasiLevel?: string; akreditasiYear?: string; akreditasiInstitution?: string;
+    akreditasiNoSK?: string; akreditasiBadge?: string; akreditasiCertificateUrl?: string;
+    logoUrl?: string; visi?: string; misi?: string;
+    gelar?: string; masaStudi?: string; fotoKaprodiUrl?: string;
+    scholarships?: Array<{ name: string; deadline: string; link: string }>;
+    partners?: Array<{ name: string; url: string; logo: string | null }>;
+    facilities?: Array<{ title: string; description: string; image?: string }>;
+    coverUrl?: string;
+  }>;
   achievements: { title: string; subtitle: string; items: Array<{ title: string; year: string; description: string }> };
   video: { title: string; embedUrl: string; placeholder: boolean };
   scholarships: { title: string; subtitle: string; items: Array<{ name: string; deadline: string; link: string }> };
@@ -188,8 +199,9 @@ export type CampusLandingData = {
   blog?: {
     title: string;
     subtitle: string;
-    items: Array<{ title: string; slug: string; excerpt: string; coverImage?: string; publishedAt?: string }>;
+    items: Array<{ title: string; slug: string; excerpt: string; coverImage?: string; publishedAt?: string; authorName?: string }>;
   };
+  features: { title: string; subtitle: string; items: Array<{ title: string; desc: string; icon: string; gradient?: string }> };
   mapEmbedUrl: string;
   assets: { logo: string; logoIcon: string; heroImage: string; backgroundPattern: string; gallery: string[] };
   footer: {
@@ -208,6 +220,8 @@ export type StrapiAnnouncement = {
   createdAt?: string;
   updatedAt?: string;
   targetAudience?: 'public' | 'dosen' | 'mahasiswa' | 'dosen_dan_mahasiswa';
+  cover?: { url?: string };
+  file?: { url?: string; name?: string };
 };
 
 export type StrapiCategory = {
@@ -265,20 +279,52 @@ export type StrapiSite = {
   mapEmbedUrl?: string;
   videoTitle?: string;
   videoEmbedUrl?: string;
+  featuresTitle?: string;
+  featuresSubtitle?: string;
+  features?: Array<{ title: string; desc: string; icon: string; gradient?: string }> | unknown;
+  whatsappNumber?: string;
 };
 
 export type StrapiFacility = {
   documentId: string;
   title?: string;
   description?: string;
-  icon?: string;
+  image?: { url?: string };
 };
+
+export interface StrapiFacultyRel {
+  id: number;
+  namaFakultas: string;
+}
 
 export type StrapiProgram = {
   documentId: string;
   name?: string;
   slug?: string;
   faculty?: string;
+  namaKaprodi?: string;
+  nidnKaprodi?: string;
+  description?: string;
+  visi?: string;
+  misi?: string;
+  akreditasi?: {
+    documentId?: string;
+    level?: string;
+    year?: string;
+    institution?: string;
+    noSK?: string;
+    badge?: { url?: string };
+    certificateUrl?: string;
+  };
+  logo?: { url?: string; formats?: { thumbnail?: { url?: string } } };
+  fotoKaprodi?: { url?: string };
+  gelar?: string;
+  masaStudi?: string;
+  scholarships?: StrapiScholarship[];
+  partners?: StrapiPartner[];
+  facilities?: StrapiFacility[];
+  cover?: { url?: string };
+  faculty_rel?: StrapiFacultyRel;
 };
 
 export type StrapiAchievement = {
@@ -306,7 +352,7 @@ export type StrapiPartner = {
   documentId: string;
   name?: string;
   url?: string;
-  logo?: string | null;
+  logo?: string | { url?: string } | null;
 };
 
 export type StrapiTestimonial = {
@@ -314,7 +360,7 @@ export type StrapiTestimonial = {
   quote?: string;
   name?: string;
   program?: string;
-  photo?: string | null;
+  photo?: string | { url?: string } | null;
 };
 
 export type StrapiFaq = {
@@ -343,7 +389,7 @@ export type StrapiAccreditation = {
   level?: string;
   year?: string;
   certificateUrl?: string;
-  badge?: string;
+  badge?: { url?: string };
   institution?: string;
 };
 
@@ -359,6 +405,7 @@ export type StrapiArticle = {
   createdAt?: string;
   updatedAt?: string;
   categories?: Array<{ documentId: string; name?: string; slug?: string }>;
+  views?: number;
 };
 
 export type StrapiComment = {
@@ -386,15 +433,15 @@ async function fetchApi<T>(endpoint: string): Promise<T> {
 /** Hanya menampilkan pengumuman dengan targetAudience = 'public' untuk landing page */
 export async function getAnnouncements(limit = 6): Promise<StrapiAnnouncement[]> {
   const data = await fetchApi<{ data: StrapiAnnouncement[] }>(
-    `/api/announcements?publicationState=live&sort=publishedAt:desc&pagination[limit]=${limit}&filters[targetAudience][$eq]=public`
+    `/api/announcements?publicationState=live&sort=publishedAt:desc&pagination[limit]=${limit}&filters[targetAudience][$eq]=public&populate[cover][populate]=*&populate[file][populate]=*`
   );
-  
+
   // Fallback: filter di frontend jika API belum support atau field belum ada
   const filtered = (data.data ?? []).filter((item) => {
     const target = item.targetAudience || 'public';
     return target === 'public';
   });
-  
+
   return filtered;
 }
 
@@ -420,10 +467,10 @@ export async function getAnnouncementBySlug(
   slug: string
 ): Promise<StrapiAnnouncement | null> {
   const data = await fetchApi<{ data: StrapiAnnouncement[] }>(
-    `/api/announcements?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live&filters[targetAudience][$eq]=public`
+    `/api/announcements?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live&filters[targetAudience][$eq]=public&populate[cover][populate]=*&populate[file][populate]=*`
   );
   const item = data.data?.[0] ?? null;
-  
+
   // Fallback: filter di frontend jika API belum support atau field belum ada
   if (item) {
     const target = item.targetAudience || 'public';
@@ -431,7 +478,7 @@ export async function getAnnouncementBySlug(
       return null; // Jangan tampilkan jika bukan public
     }
   }
-  
+
   return item;
 }
 
@@ -444,7 +491,7 @@ export async function getPageBySlug(slug: string): Promise<StrapiPage | null> {
   return item;
 }
 
-const live = "publicationState=live";
+const live = "status=published";
 
 /** Single type Site (landing settings) */
 export async function getSite(): Promise<StrapiSite | null> {
@@ -460,7 +507,7 @@ export async function getSite(): Promise<StrapiSite | null> {
 export async function getFacilities(): Promise<StrapiFacility[]> {
   try {
     const data = await fetchApi<{ data: StrapiFacility[] }>(
-      `/api/facilities?${live}&sort=createdAt:asc`
+      `/api/facilities?${live}&sort=createdAt:asc&populate[image][populate]=*`
     );
     return data.data ?? [];
   } catch {
@@ -471,11 +518,16 @@ export async function getFacilities(): Promise<StrapiFacility[]> {
 /** Programs (published) */
 export async function getPrograms(): Promise<StrapiProgram[]> {
   try {
-    const data = await fetchApi<{ data: StrapiProgram[] }>(
-      `/api/programs?${live}&sort=name:asc`
-    );
+    // Strapi 5 secara default mengambil data published, jd kita sederhanakan querynya
+    const url = `/api/programs?sort=name:asc&populate[faculty_rel][populate]=*&populate[logo][populate]=*&populate[cover][populate]=*&populate[akreditasi][populate]=*&populate[fotoKaprodi][populate]=*&populate[scholarships][populate]=*&populate[partners][populate]=*&populate[facilities][populate]=*`;
+    const data = await fetchApi<{ data: StrapiProgram[] }>(url);
+
+    if (data.data) {
+      console.log(`[Strapi] Berhasil mengambil ${data.data.length} Program Studi`);
+    }
     return data.data ?? [];
-  } catch {
+  } catch (error) {
+    console.error("[Strapi] Error fetching programs:", error);
     return [];
   }
 }
@@ -520,9 +572,21 @@ export async function getQuickLinks(): Promise<StrapiQuickLink[]> {
 export async function getPartners(): Promise<StrapiPartner[]> {
   try {
     const data = await fetchApi<{ data: StrapiPartner[] }>(
-      `/api/partners?${live}&sort=createdAt:asc`
+      `/api/partners?${live}&populate=logo&sort=createdAt:asc`
     );
-    return data.data ?? [];
+    const partners = data.data ?? [];
+    return partners.map(p => {
+      let logoUrl: string | null = null;
+      if (typeof p.logo === 'string') {
+        logoUrl = p.logo;
+      } else if (p.logo && typeof p.logo === 'object') {
+        logoUrl = (p.logo as any).url || null;
+      }
+      return {
+        ...p,
+        logo: resolveStrapiMediaUrl(logoUrl)
+      };
+    });
   } catch {
     return [];
   }
@@ -532,9 +596,21 @@ export async function getPartners(): Promise<StrapiPartner[]> {
 export async function getTestimonials(): Promise<StrapiTestimonial[]> {
   try {
     const data = await fetchApi<{ data: StrapiTestimonial[] }>(
-      `/api/testimonials?${live}&sort=createdAt:asc`
+      `/api/testimonials?${live}&populate=photo&sort=createdAt:asc`
     );
-    return data.data ?? [];
+    const testimonials = data.data ?? [];
+    return testimonials.map(t => {
+      let photoUrl: string | null = null;
+      if (typeof t.photo === 'string') {
+        photoUrl = t.photo;
+      } else if (t.photo && typeof t.photo === 'object') {
+        photoUrl = (t.photo as any).url || null;
+      }
+      return {
+        ...t,
+        photo: resolveStrapiMediaUrl(photoUrl)
+      };
+    });
   } catch {
     return [];
   }
@@ -650,7 +726,6 @@ export async function getAccreditations(): Promise<StrapiAccreditation[]> {
     const data = await fetchApi<{ data: StrapiAccreditation[] }>(
       `/api/accreditations?${live}&sort=year:desc`
     );
-    console.log("[Strapi] Accreditations fetched:", data.data?.length ?? 0);
     return data.data ?? [];
   } catch (e) {
     console.error("[Strapi] Error fetching accreditations:", e);
@@ -664,7 +739,6 @@ export async function getArticles(limit = 6): Promise<StrapiArticle[]> {
     const data = await fetchApi<{ data: StrapiArticle[] }>(
       `/api/articles?${live}&sort=publishedAt:desc&pagination[limit]=${limit}`
     );
-    console.log("[Strapi] Articles fetched:", data.data?.length ?? 0);
     return data.data ?? [];
   } catch (e) {
     console.error("[Strapi] Error fetching articles:", e);
@@ -713,16 +787,29 @@ export async function getArticlesPaginated(
   }
 }
 
-/** Satu artikel by slug. Coba dengan populate categories; bila error, ambil tanpa populate. */
+/** Satu artikel by slug atau documentId. */
 export async function getArticleBySlug(slug: string): Promise<StrapiArticle | null> {
-  const baseUrl = `/api/articles?filters[slug][$eq]=${encodeURIComponent(slug)}&${live}`;
+  const bySlugUrl = `/api/articles?filters[slug][$eq]=${encodeURIComponent(slug)}&${live}&populate=categories`;
+  const byIdUrl = `/api/articles/${slug}?${live}&populate=categories`;
+
   try {
-    const data = await fetchApi<{ data: StrapiArticle[] }>(`${baseUrl}&populate=categories`);
-    return data.data?.[0] ?? null;
-  } catch {
+    // 1. Coba cari berdasarkan slug dulu (SEO friendly)
+    const data = await fetchApi<{ data: StrapiArticle[] }>(bySlugUrl);
+    if (data.data?.length > 0) return data.data[0];
+
+    // 2. Jika tidak ada, coba cari berdasarkan documentId (fallback)
+    // Di Strapi 5, /api/articles/:documentId mengembalikan satu objek dalam properti data
+    const item = await fetchApi<{ data: StrapiArticle }>(byIdUrl);
+    return item.data ?? null;
+  } catch (e) {
+    // Fallback tanpa populate jika terjadi error pada populate
     try {
-      const data = await fetchApi<{ data: StrapiArticle[] }>(baseUrl);
-      return data.data?.[0] ?? null;
+      const fallbackUrl = `/api/articles?filters[slug][$eq]=${encodeURIComponent(slug)}&${live}`;
+      const data = await fetchApi<{ data: StrapiArticle[] }>(fallbackUrl);
+      if (data.data?.length > 0) return data.data[0];
+
+      const item = await fetchApi<{ data: StrapiArticle }>(`/api/articles/${slug}?${live}`);
+      return item.data ?? null;
     } catch {
       return null;
     }
@@ -733,11 +820,74 @@ export async function getArticleBySlug(slug: string): Promise<StrapiArticle | nu
 export async function getCommentsByArticle(articleDocumentId: string): Promise<StrapiComment[]> {
   try {
     const data = await fetchApi<{ data: StrapiComment[] }>(
-      `/api/comments?filters[article][documentId][$eq]=${encodeURIComponent(articleDocumentId)}&publicationState=live&sort=publishedAt:asc`
+      `/api/comments?filters[article][documentId][$eq]=${encodeURIComponent(articleDocumentId)}&sort=createdAt:asc`
     );
     return data.data ?? [];
   } catch {
     return [];
+  }
+}
+
+/** 
+ * Ambil data dosen secara publik berdasarkan NIDN (digunakan untuk hidrasi penulis blog)
+ */
+export const getDosenByNidnPublic = cache(async (nidn: string) => {
+  try {
+    const data = await fetchApi<{ data: any }>(`/api/siakad/dosen/by-nidn/${nidn}`);
+    return data.data;
+  } catch (error) {
+    console.warn(`[Strapi] Gagal mengambil data dosen NIDN ${nidn}:`, error);
+    return null;
+  }
+});
+
+/**
+ * Hydrate data penulis untuk artikel. 
+ * Jika author berformat 'dosen:NIDN', ambil data dari SIAKAD.
+ */
+export async function hydrateArticleAuthor(article: StrapiArticle): Promise<StrapiArticle & { authorData?: any }> {
+  if (article.author?.startsWith('dosen:')) {
+    const nidn = article.author.split(':')[1];
+    const dosen = await getDosenByNidnPublic(nidn);
+    if (dosen) {
+      return {
+        ...article,
+        authorData: {
+          name: `${dosen.gelarDepan || ''} ${dosen.nama} ${dosen.gelarBelakang ? ', ' + dosen.gelarBelakang : ''}`.trim(),
+          nidn: dosen.nidn,
+          photo: dosen.foto?.url || null,
+          bidangKeahlian: dosen.bidangKeahlian
+        }
+      };
+    }
+  }
+  return article;
+}
+
+/**
+ * Increment jumlah artikel dibaca (views)
+ */
+export async function incrementArticleViews(documentId: string, currentViews: number) {
+  try {
+    // Gunakan fetch langsung untuk menghindari cache
+    const res = await fetch(`${STRAPI_URL}/api/articles/${documentId}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        // Catatan: Jika API dilindungi, butuh API Token di sini.
+        // Namun biasanya untuk statistik publik dibuat publik di Strapi Roles.
+      },
+      body: JSON.stringify({
+        data: {
+          views: (currentViews || 0) + 1,
+        },
+      }),
+      cache: 'no-store'
+    });
+    return res.ok;
+  } catch (error) {
+    console.error(`[Strapi] Gagal increment views untuk ${documentId}:`, error);
+    return false;
   }
 }
 
@@ -781,7 +931,7 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
     getPartners(),
     getTestimonials(),
     getFaqs(),
-    getAgendaItems(3), // Limit 3 items untuk landing page
+    getAgendaItems(6), // Limit 5 items untuk landing page
     getAccreditations(),
     getArticles(3),
   ]);
@@ -840,6 +990,7 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       email: site?.contactEmail ?? c.contact.email,
       hours: site?.contactHours ?? c.contact.hours,
       mapUrl: site?.contactMapUrl ?? c.contact.mapUrl,
+      whatsappNumber: site?.whatsappNumber ?? c.contact.whatsappNumber,
       social: contactSocial,
     },
     agenda: {
@@ -847,37 +998,37 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.agenda.subtitle,
       items: agendaItems.length > 0
         ? agendaItems.map((a) => {
-            // Handle berbagai kemungkinan struktur poster
-            let posterUrl: string | undefined;
-            if (a.poster) {
-              const p = a.poster as any;
-              if (p.data?.attributes?.url) {
-                posterUrl = resolveStrapiMediaUrl(p.data.attributes.url) ?? undefined;
-              } else if (p.url) {
-                posterUrl = resolveStrapiMediaUrl(p.url) ?? undefined;
-              } else if (p.data?.url) {
-                posterUrl = resolveStrapiMediaUrl(p.data.url) ?? undefined;
-              }
+          // Handle berbagai kemungkinan struktur poster
+          let posterUrl: string | undefined;
+          if (a.poster) {
+            const p = a.poster as any;
+            if (p.data?.attributes?.url) {
+              posterUrl = resolveStrapiMediaUrl(p.data.attributes.url) ?? undefined;
+            } else if (p.url) {
+              posterUrl = resolveStrapiMediaUrl(p.url) ?? undefined;
+            } else if (p.data?.url) {
+              posterUrl = resolveStrapiMediaUrl(p.data.url) ?? undefined;
             }
-            return {
-              title: a.title ?? "",
-              dateFrom: a.dateFrom ?? "",
-              dateTo: a.dateTo,
-              location: a.location ?? "",
-              slug: a.slug ?? a.documentId,
-              poster: posterUrl,
-            };
-          })
+          }
+          return {
+            title: a.title ?? "",
+            dateFrom: a.dateFrom ?? "",
+            dateTo: a.dateTo,
+            location: a.location ?? "",
+            slug: a.slug ?? a.documentId,
+            poster: posterUrl,
+          };
+        })
         : c.agenda.items.map((x) => ({ ...x })),
     },
     quickLinks: {
       title: c.quickLinks.title,
       items: quickLinks.length > 0
         ? quickLinks.map((q) => ({
-            label: q.label ?? "",
-            href: q.href ?? "#",
-            icon: q.icon ?? "link",
-          }))
+          label: q.label ?? "",
+          href: q.href ?? "#",
+          icon: q.icon ?? "link",
+        }))
         : c.quickLinks.items.map((x) => ({ ...x })),
     },
     faq: {
@@ -892,11 +1043,11 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.testimonials.subtitle,
       items: testimonials.length > 0
         ? testimonials.map((t) => ({
-            quote: t.quote ?? "",
-            name: t.name ?? "",
-            program: t.program ?? "",
-            photo: resolveStrapiMediaUrl(t.photo) ?? undefined,
-          }))
+          quote: t.quote ?? "",
+          name: t.name ?? "",
+          program: t.program ?? "",
+          photo: (typeof t.photo === 'string' ? t.photo : undefined),
+        }))
         : c.testimonials.items.map((x) => ({ ...x, photo: x.photo })),
     },
     facilities: {
@@ -904,28 +1055,89 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.facilities.subtitle,
       items: facilities.length > 0
         ? facilities.map((f) => ({
-            title: f.title ?? "",
-            description: f.description ?? "",
-            icon: f.icon ?? "building",
-          }))
+          title: f.title ?? "",
+          description: f.description ?? "",
+          image: resolveStrapiMediaUrl(f.image?.url) ?? undefined,
+        }))
         : c.facilities.items.map((x) => ({ ...x })),
     },
+    features: {
+      title: site?.featuresTitle ?? c.features.title,
+      subtitle: site?.featuresSubtitle ?? c.features.subtitle,
+      items: Array.isArray(site?.features) && site.features.length > 0
+        ? (site.features as any[]).map(f => ({
+          title: f.title ?? "",
+          desc: f.desc ?? "",
+          icon: f.icon ?? "Star",
+          gradient: f.gradient
+        }))
+        : c.features.items.map((x) => ({ ...x })),
+    },
     programs: programs.length > 0
-      ? programs.map((p) => ({
+      ? programs.map((p) => {
+        // Logika ekstraksi logo yang lebih kuat untuk Strapi 5
+        const logo = p.logo;
+        const logoUrl = logo?.url
+          ? (logo.url.startsWith('http') ? logo.url : `${STRAPI_URL}${logo.url}`)
+          : undefined;
+
+        const fallbackProdi = c.programs.find(x => x.slug === p.slug || x.name === p.name);
+
+        return {
           name: p.name ?? "",
           slug: p.slug ?? p.documentId,
-          faculty: p.faculty ?? undefined,
-        }))
+          faculty: p.faculty || p.faculty_rel?.namaFakultas || fallbackProdi?.faculty || undefined,
+          namaKaprodi: p.namaKaprodi || undefined,
+          nidnKaprodi: p.nidnKaprodi || undefined,
+          description: p.description || undefined,
+          visi: p.visi || undefined,
+          misi: p.misi || undefined,
+          akreditasiLevel: p.akreditasi?.level || undefined,
+          akreditasiYear: p.akreditasi?.year || undefined,
+          akreditasiInstitution: p.akreditasi?.institution || undefined,
+          akreditasiNoSK: p.akreditasi?.noSK || undefined,
+          akreditasiBadge: resolveStrapiMediaUrl(p.akreditasi?.badge?.url) || undefined,
+          akreditasiCertificateUrl: p.akreditasi?.certificateUrl || undefined,
+          logoUrl: logoUrl,
+          gelar: p.gelar || undefined,
+          masaStudi: p.masaStudi || undefined,
+          fotoKaprodiUrl: p.fotoKaprodi?.url ? (p.fotoKaprodi.url.startsWith('http') ? p.fotoKaprodi.url : `${STRAPI_URL}${p.fotoKaprodi.url}`) : undefined,
+          scholarships: p.scholarships?.map(s => ({
+            name: s.name ?? "",
+            deadline: s.deadline ?? "",
+            link: s.link ?? ""
+          })),
+          partners: p.partners?.map(m => {
+            let logoUrl: string | null = null;
+            if (typeof m.logo === 'string') {
+              logoUrl = m.logo;
+            } else if (m.logo && typeof m.logo === 'object') {
+              logoUrl = (m.logo as any).url || null;
+            }
+            return {
+              name: m.name ?? "",
+              url: m.url ?? "",
+              logo: resolveStrapiMediaUrl(logoUrl)
+            };
+          }),
+          facilities: p.facilities?.map(f => ({
+            title: f.title ?? "",
+            description: f.description ?? "",
+            image: resolveStrapiMediaUrl(f.image?.url) ?? undefined,
+          })),
+          coverUrl: resolveStrapiMediaUrl(p.cover?.url) || undefined,
+        };
+      })
       : c.programs.map((x) => ({ ...x })),
     achievements: {
       title: c.achievements.title,
       subtitle: c.achievements.subtitle,
       items: achievements.length > 0
         ? achievements.map((a) => ({
-            title: a.title ?? "",
-            year: a.year ?? "",
-            description: a.description ?? "",
-          }))
+          title: a.title ?? "",
+          year: a.year ?? "",
+          description: a.description ?? "",
+        }))
         : c.achievements.items.map((x) => ({ ...x })),
     },
     video: (() => {
@@ -942,10 +1154,10 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.scholarships.subtitle,
       items: scholarships.length > 0
         ? scholarships.map((s) => ({
-            name: s.name ?? "",
-            deadline: s.deadline ?? "",
-            link: s.link ?? "#",
-          }))
+          name: s.name ?? "",
+          deadline: s.deadline ?? "",
+          link: s.link ?? "#",
+        }))
         : c.scholarships.items.map((x) => ({ ...x })),
     },
     partners: {
@@ -953,46 +1165,50 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.partners.subtitle,
       items: partners.length > 0
         ? partners.map((p) => ({
-            name: p.name ?? "",
-            url: p.url ?? "#",
-            logo: resolveStrapiMediaUrl(p.logo) ?? null,
-          }))
+          name: p.name ?? "",
+          url: p.url ?? "#",
+          logo: (typeof p.logo === 'string' ? p.logo : null),
+        }))
         : c.partners.items.map((x) => ({ ...x })),
     },
     accreditations:
       accreditations.length > 0
         ? {
-            title: "Akreditasi",
-            subtitle: "Akreditasi program studi dan institusi",
-            items: accreditations.map((a) => ({
-              program: a.program ?? "",
-              level: a.level ?? "",
-              year: a.year ?? "",
-              badge: resolveStrapiMediaUrl(a.badge) ?? undefined,
-              certificateUrl: a.certificateUrl ?? undefined,
-            })),
-          }
+          title: "Akreditasi",
+          subtitle: "Akreditasi program studi dan institusi",
+          items: accreditations.map((a) => ({
+            program: a.program ?? "",
+            level: a.level ?? "",
+            year: a.year ?? "",
+            badge: resolveStrapiMediaUrl(a.badge?.url) ?? undefined,
+            certificateUrl: a.certificateUrl ?? undefined,
+          })),
+        }
         : undefined,
     blog:
       articles.length > 0
         ? {
-            title: "Berita & Artikel",
-            subtitle: "Informasi terbaru dari kampus",
-            items: articles.map((a) => ({
+          title: "Berita & Artikel",
+          subtitle: "Informasi terbaru dari kampus",
+          items: await Promise.all(articles.map(async (a) => {
+            const hydrated = await hydrateArticleAuthor(a);
+            return {
               title: a.title ?? "",
               slug: a.slug ?? a.documentId,
               excerpt: a.excerpt ?? excerpt(a.content, 150),
               coverImage: resolveStrapiMediaUrl(a.coverImage) ?? undefined,
               publishedAt: a.publishedAt ?? undefined,
-            })),
-          }
+              authorName: hydrated.authorData?.name || a.author,
+            };
+          })),
+        }
         : undefined,
     mapEmbedUrl: (() => {
       // Prioritaskan mapEmbedUrl dari Strapi, lalu fallback ke mapUrl atau address
       const embedUrl = site?.mapEmbedUrl ?? c.mapEmbedUrl ?? "";
       const mapUrl = site?.contactMapUrl ?? c.contact.mapUrl;
       const address = site?.contactAddress ?? c.contact.address;
-      
+
       // Gunakan fungsi yang sama dengan agenda page untuk konsistensi
       if (embedUrl) {
         return toGoogleMapsEmbedUrlSimple(embedUrl);

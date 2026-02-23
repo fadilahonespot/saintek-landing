@@ -58,7 +58,8 @@ export function usePengumuman() {
     const query = debouncedSearchQuery.toLowerCase();
     return (
       p.title?.toLowerCase().includes(query) ||
-      p.content?.toLowerCase().includes(query)
+      p.content?.toLowerCase().includes(query) ||
+      (typeof p.body === 'string' && p.body.toLowerCase().includes(query))
     );
   });
 

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getJadwalDosen, getKRSByDosenWali, getStatistikDosen } from '../../lib/api';
-import { Calendar, ClipboardCheck, User, Bell, BookOpen, Users, CheckCircle, XCircle, BookMarked, FileCheck, FileText, ClipboardList, FolderOpen, BarChart3 } from 'lucide-react';
+import { getDosenByNidn, getJadwalDosen, getKRSByDosenWali, getStatistikDosen, getDosenArticlesStats } from '../../lib/api';
+import { Calendar, ClipboardCheck, User, Bell, BookOpen, Users, CheckCircle, XCircle, BookMarked, FileCheck, FileText, ClipboardList, FolderOpen, BarChart3, PenTool, MessageSquare, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../../components/Toast';
 
@@ -19,6 +19,7 @@ export default function DosenDashboardPage() {
     krsDisetujui: number;
     krsDitolak: number;
   } | null>(null);
+  const [blogStats, setBlogStats] = useState({ total: 0, comments: 0, views: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -33,14 +34,16 @@ export default function DosenDashboardPage() {
         }
         setDosen(d);
 
-        const [jadwalRes, krsRes, statRes] = await Promise.all([
+        const [jadwalRes, krsRes, statRes, blogRes] = await Promise.all([
           getJadwalDosen(d.id, token).catch(() => ({ data: [] })),
           getKRSByDosenWali(d.id, token).catch(() => ({ data: [] })),
           getStatistikDosen(d.id, token).catch(() => null),
+          getDosenArticlesStats(token, d.nidn).catch(() => ({ total: 0, comments: 0, views: 0 })),
         ]);
         setTotalJadwal(jadwalRes.data?.length ?? 0);
         setTotalKRSPending(krsRes.data?.length ?? 0);
         if (statRes?.data) setStatistik(statRes.data);
+        if (blogRes) setBlogStats(blogRes);
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data dashboard', 'error');
       } finally {
@@ -101,6 +104,27 @@ export default function DosenDashboardPage() {
       value: totalKRSPending.toString(),
       color: 'from-amber-500 to-amber-600',
       href: '/siakad/dosen/krs',
+    },
+    {
+      icon: FileText,
+      label: 'Artikel Blog',
+      value: blogStats.total.toString(),
+      color: 'from-indigo-500 to-indigo-600',
+      href: '/siakad/dosen/artikel',
+    },
+    {
+      icon: MessageSquare,
+      label: 'Komentar Blog',
+      value: blogStats.comments.toString(),
+      color: 'from-pink-500 to-pink-600',
+      href: '/siakad/dosen/artikel',
+    },
+    {
+      icon: Eye,
+      label: 'Total Dibaca',
+      value: blogStats.views.toString(),
+      color: 'from-blue-500 to-blue-600',
+      href: '/siakad/dosen/artikel',
     },
   ];
 
@@ -262,6 +286,18 @@ export default function DosenDashboardPage() {
             <div>
               <p className="font-medium text-slate-900">Pengumuman</p>
               <p className="text-sm text-slate-600">Info dan pengumuman</p>
+            </div>
+          </Link>
+          <Link
+            href="/siakad/dosen/artikel"
+            className="flex items-center gap-4 p-4 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-teal-50 transition-colors"
+          >
+            <div className="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
+              <PenTool className="h-5 w-5 text-indigo-600" />
+            </div>
+            <div>
+              <p className="font-medium text-slate-900">Blog & Artikel</p>
+              <p className="text-sm text-slate-600">Tulis tulisan atau opini Anda</p>
             </div>
           </Link>
           <Link

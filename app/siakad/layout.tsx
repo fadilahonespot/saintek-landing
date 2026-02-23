@@ -34,6 +34,7 @@ const DOSEN_NAV = [
   { href: '/siakad/dosen/laporan-mengajar', icon: BarChart3, label: 'Laporan Mengajar' },
   { href: '/siakad/dosen/bimbingan', icon: BookMarked, label: 'Bimbingan' },
   { href: '/siakad/dosen/surat-keterangan-mengajar', icon: FileCheck, label: 'Surat Keterangan Mengajar' },
+  { href: '/siakad/dosen/artikel', icon: FileText, label: 'Blog / Artikel' },
   { href: '/siakad/dosen/pengumuman', icon: Bell, label: 'Pengumuman' },
   { href: '/siakad/dosen/profile', icon: User, label: 'Profil' },
 ];
@@ -54,13 +55,16 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
   }, [user, isLoading, pathname, router, isPublicPage]);
 
   useEffect(() => {
-    if (isLoading || !user) return;
-    if (isDosen && pathname === '/siakad/dashboard') {
+    if (isLoading || !user || isPublicPage) return;
+
+    if (isDosen && !isDosenArea) {
+      // Dosen berada di area mahasiswa, pindahkan ke area dosen
       router.replace('/siakad/dosen/dashboard');
     } else if (!isDosen && isDosenArea) {
+      // Mahasiswa berada di area dosen, pindahkan ke area mahasiswa
       router.replace('/siakad/dashboard');
     }
-  }, [isDosen, pathname, router, isLoading, user, isDosenArea]);
+  }, [isDosen, pathname, router, isLoading, user, isDosenArea, isPublicPage]);
 
   if (isLoading) {
     return (
@@ -124,9 +128,8 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
                 <Link
                   href={item.href}
                   onClick={closeSidebar}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                    isActive ? 'bg-teal-50 text-teal-700 font-medium' : 'text-slate-700 hover:bg-slate-50'
-                  }`}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${isActive ? 'bg-teal-50 text-teal-700 font-medium' : 'text-slate-700 hover:bg-slate-50'
+                    }`}
                 >
                   <Icon className="h-5 w-5" />
                   <span>{item.label}</span>
@@ -171,9 +174,9 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar: desktop selalu tampil, mobile sebagai drawer */}
       <aside
         className={`
-          fixed left-0 top-16 h-[calc(100vh-4rem)] w-64 bg-white border-r border-slate-200 flex flex-col z-30 overflow-y-auto
+          fixed left-0 top-0 h-screen w-64 bg-white border-r border-slate-200 flex flex-col z-30 overflow-y-auto
           transition-transform duration-200 ease-out
-          md:translate-x-0
+          md:translate-x-0 print:hidden
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
@@ -181,8 +184,8 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main: mobile ada tombol menu */}
-      <main className="md:ml-64 min-h-screen">
-        <div className="sticky top-16 z-10 md:hidden flex items-center gap-3 px-4 py-3 bg-white border-b border-slate-200">
+      <main className="md:ml-64 min-h-screen print:ml-0">
+        <div className="sticky top-0 z-10 md:hidden flex items-center gap-3 px-4 py-3 bg-white border-b border-slate-200 print:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}

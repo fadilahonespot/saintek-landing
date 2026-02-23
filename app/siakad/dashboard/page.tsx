@@ -7,6 +7,7 @@ import { BookOpen, Award, TrendingUp, User, Calendar, Bell, Download, Graduation
 import Link from 'next/link';
 import { showToast } from '../components/Toast';
 import { SkeletonStats, SkeletonList } from '../components/SkeletonLoader';
+import { stripHtml } from '../utils/format';
 import type { Mahasiswa, Jadwal, Pengumuman } from '../types';
 
 export default function DashboardPage() {
@@ -50,7 +51,7 @@ export default function DashboardPage() {
                 },
               }
             );
-            
+
             if (mahasiswaRes.ok) {
               const data = await mahasiswaRes.json();
               setMahasiswa(data.data);
@@ -332,9 +333,7 @@ export default function DashboardPage() {
           ) : (
             <div className="space-y-3">
               {pengumumanTerbaru.map((p: any) => {
-                const contentText = p.content
-                  ? p.content.replace(/<[^>]+>/g, '').substring(0, 100)
-                  : '';
+                const contentText = stripHtml(p.content || p.body).substring(0, 100);
                 const title = p.title ?? p.slug ?? 'Tanpa judul';
                 return (
                   <Link

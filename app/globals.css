@@ -517,6 +517,15 @@ button:focus-visible {
   pointer-events: none;
 }
 
+/* ========== UTILITIES ========== */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
 /* ========== RESPONSIVE ADJUSTMENTS ========== */
 @media (max-width: 640px) {
   .section-title {

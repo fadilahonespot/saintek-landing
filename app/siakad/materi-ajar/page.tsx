@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 import {
   getMahasiswaByUser,
+  getMahasiswaDetail,
   getMateriAjarMahasiswa,
   getMateriAjarProgress,
   markMateriAjarRead,
@@ -51,7 +52,44 @@ export default function MateriAjarPage() {
   const { token } = useAuth();
   const searchParams = useSearchParams();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
-  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '2025/2026');
+  const [mahasiswaData, setMahasiswaData] = useState<any>(null);
+
+  // Generate daftar tahun akademik otomatis (Berdasarkan tahun masuk s.d. 1 tahun ke depan)
+  const availableYears = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    // Logic: Sep-Dec adalah awal tahun akademik baru (A/B)
+    const activeStart = currentMonth >= 8 ? currentYear : currentYear - 1;
+    const endYear = activeStart + 1; // 1 tahun ke depan
+
+    // Default tahun masuk adalah 4 tahun lalu jika data belum dimuat
+    const startYear = mahasiswaData?.tahunMasuk ? Number(mahasiswaData.tahunMasuk) : activeStart - 4;
+
+    const years = [];
+    for (let sy = endYear; sy >= startYear; sy--) {
+      years.push(`${sy}/${sy + 1}`);
+    }
+    return years;
+  }, [mahasiswaData]);
+
+  const [tahunAkademik, setTahunAkademik] = useState('');
+
+  // Set default tahun akademik aktif
+  useEffect(() => {
+    if (!tahunAkademik) {
+      const fromParam = searchParams.get('tahunAkademik');
+      if (fromParam) {
+        setTahunAkademik(fromParam);
+      } else {
+        const now = new Date();
+        const curYear = now.getFullYear();
+        const curMonth = now.getMonth();
+        const activeStart = curMonth >= 8 ? curYear : curYear - 1;
+        setTahunAkademik(`${activeStart}/${activeStart + 1}`);
+      }
+    }
+  }, [searchParams, tahunAkademik]);
   const [semester, setSemester] = useState(() => searchParams.get('semester') || 'ganjil');
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
   const [list, setList] = useState<any[]>([]);
@@ -119,8 +157,13 @@ export default function MateriAjarPage() {
     async function loadMahasiswa() {
       if (!token) return;
       try {
-        const mhs = await getMahasiswaByUser(token);
-        if (mhs) setMahasiswaId(mhs.id);
+        const mhsInfo = await getMahasiswaByUser(token);
+        if (mhsInfo) {
+          setMahasiswaId(mhsInfo.id);
+          // Ambil detail lengkap untuk mendapatkan tahunMasuk
+          const detail = await getMahasiswaDetail(mhsInfo.id, token);
+          if (detail) setMahasiswaData(detail);
+        }
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data mahasiswa', 'error');
       }
@@ -316,19 +359,19 @@ export default function MateriAjarPage() {
       try {
         await logMateriAjarDownload(mahasiswaId, item.id, token, fileUrl);
         setDownloadedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
-      } catch (e) {}
+      } catch (e) { }
     }
   };
 
   const getStatusBadge = (materiId: number) => {
     const progress = progressMap[materiId];
     if (!progress || progress.status === 'unread') {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600">
-        <Circle className="h-3 w-3" />
-        Belum dibaca
-      </span>
-    );
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600">
+          <Circle className="h-3 w-3" />
+          Belum dibaca
+        </span>
+      );
     }
     if (progress.status === 'reading') {
       return (
@@ -408,8 +451,8 @@ export default function MateriAjarPage() {
   const groupedByJadwal = useMemo(() => {
     const grouped = new Map<number, any[]>();
     for (const item of filteredAndSortedList) {
-    const jadwalId = item.jadwal?.id ?? item.jadwal;
-    if (jadwalId) {
+      const jadwalId = item.jadwal?.id ?? item.jadwal;
+      if (jadwalId) {
         if (!grouped.has(jadwalId)) {
           grouped.set(jadwalId, []);
         }
@@ -439,55 +482,55 @@ export default function MateriAjarPage() {
       <div className="space-y-5 mb-8">
         {/* Basic Filters - card style */}
         <div className="flex flex-wrap gap-4 p-5 rounded-2xl bg-white/80 backdrop-blur shadow-sm ring-1 ring-slate-200/60">
-        <div>
+          <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Tahun Akademik</label>
-          <select
-            value={tahunAkademik}
-            onChange={(e) => {
-              setTahunAkademik(e.target.value);
-              setSelectedJadwalId('');
+            <select
+              value={tahunAkademik}
+              onChange={(e) => {
+                setTahunAkademik(e.target.value);
+                setSelectedJadwalId('');
                 setPage(1);
-            }}
+              }}
               className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
-          >
-            <option value="2024/2025">2024/2025</option>
-            <option value="2025/2026">2025/2026</option>
-            <option value="2026/2027">2026/2027</option>
-          </select>
-        </div>
-        <div>
+            >
+              {availableYears.map(year => (
+                <option key={year} value={year}>{year}</option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Semester</label>
-          <select
-            value={semester}
-            onChange={(e) => {
-              setSemester(e.target.value);
-              setSelectedJadwalId('');
+            <select
+              value={semester}
+              onChange={(e) => {
+                setSemester(e.target.value);
+                setSelectedJadwalId('');
                 setPage(1);
-            }}
+              }}
               className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
-          >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
-          </select>
-        </div>
-        <div>
+            >
+              <option value="ganjil">Ganjil</option>
+              <option value="genap">Genap</option>
+            </select>
+          </div>
+          <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Matakuliah</label>
-          <select
-            value={selectedJadwalId}
+            <select
+              value={selectedJadwalId}
               onChange={(e) => {
                 setSelectedJadwalId(e.target.value);
                 setPage(1);
               }}
               className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none min-w-[220px]"
-          >
-            <option value="">Semua matakuliah</option>
-            {jadwalList.map((j: any) => (
-              <option key={j.id} value={j.id}>
-                {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+            >
+              <option value="">Semua matakuliah</option>
+              {jadwalList.map((j: any) => (
+                <option key={j.id} value={j.id}>
+                  {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* Search and tools */}
@@ -518,11 +561,10 @@ export default function MateriAjarPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all ${
-                showFilters || selectedJenis.length > 0
-                  ? 'bg-teal-500 text-white shadow-md shadow-teal-500/25'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all ${showFilters || selectedJenis.length > 0
+                ? 'bg-teal-500 text-white shadow-md shadow-teal-500/25'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
             >
               <Filter className="h-4 w-4" />
               Filter
@@ -596,11 +638,10 @@ export default function MateriAjarPage() {
                         prev.includes(jenis) ? prev.filter((j) => j !== jenis) : [...prev, jenis]
                       );
                     }}
-                    className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                      selectedJenis.includes(jenis)
-                        ? 'bg-teal-500 text-white shadow-md shadow-teal-500/20'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:ring-teal-300 hover:text-teal-700'
-                    }`}
+                    className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${selectedJenis.includes(jenis)
+                      ? 'bg-teal-500 text-white shadow-md shadow-teal-500/20'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:ring-teal-300 hover:text-teal-700'
+                      }`}
                   >
                     {jenisLabel[jenis]}
                   </button>
@@ -617,20 +658,20 @@ export default function MateriAjarPage() {
         <div className="flex flex-col items-center justify-center py-16 px-6 text-center rounded-2xl bg-white/80 backdrop-blur shadow-sm ring-1 ring-slate-200/60">
           <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-slate-100 to-slate-50 flex items-center justify-center mb-5 ring-1 ring-slate-200/50">
             <FileText className="h-10 w-10 text-slate-400" />
-        </div>
+          </div>
           <h3 className="text-xl font-bold text-slate-900 mb-2">
             {searchQuery || selectedJenis.length > 0
               ? 'Tidak ada materi yang sesuai'
               : selectedJadwalId
-              ? 'Belum ada materi ajar'
-              : 'Belum ada materi ajar'}
+                ? 'Belum ada materi ajar'
+                : 'Belum ada materi ajar'}
           </h3>
           <p className="text-slate-500 max-w-md mb-5 leading-relaxed">
             {searchQuery || selectedJenis.length > 0
               ? 'Tidak ada materi yang sesuai dengan filter yang dipilih. Coba ubah filter atau hapus filter untuk melihat semua materi.'
               : selectedJadwalId
-              ? 'Belum ada RPS, materi ajar, atau tugas untuk matakuliah ini.'
-              : 'Belum ada RPS, materi ajar, atau tugas untuk semester yang dipilih.'}
+                ? 'Belum ada RPS, materi ajar, atau tugas untuk matakuliah ini.'
+                : 'Belum ada RPS, materi ajar, atau tugas untuk semester yang dipilih.'}
           </p>
           <div className="rounded-xl bg-teal-50/80 ring-1 ring-teal-200/50 px-5 py-4 max-w-md mb-5 text-left">
             <p className="text-sm font-semibold text-teal-800 mb-1">Saran</p>
@@ -665,11 +706,11 @@ export default function MateriAjarPage() {
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-xl bg-white/80 ring-1 ring-slate-200/50">
-                    <BookOpen className="h-5 w-5 text-teal-600" />
+                        <BookOpen className="h-5 w-5 text-teal-600" />
                       </div>
                       <h2 className="font-bold text-slate-900 text-lg">
-                      {matakuliah?.nama ?? jadwal?.displayName ?? 'Matakuliah'}
-                    </h2>
+                        {matakuliah?.nama ?? jadwal?.displayName ?? 'Matakuliah'}
+                      </h2>
                     </div>
                     <span className="text-sm font-semibold text-slate-600 bg-white/80 px-3 py-1.5 rounded-lg">
                       {getProgressPercentage(items)}% selesai
@@ -710,18 +751,18 @@ export default function MateriAjarPage() {
                           : '—';
                         const tanggalFormatted = item.tanggal
                           ? new Date(item.tanggal).toLocaleDateString('id-ID', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })
                           : '—';
                         return (
                           <tr key={item.id} id={`materi-${item.id}`} className="border-t border-slate-100/80 hover:bg-slate-50/70 transition-colors">
                             <td className="py-3 px-5">
                               <div className="flex items-center gap-2">
                                 <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-teal-500/10 text-teal-700">
-                                {jenisLabel[item.jenis] || item.jenis}
-                              </span>
+                                  {jenisLabel[item.jenis] || item.jenis}
+                                </span>
                                 {getNewOrUpdatedBadge(item)}
                               </div>
                             </td>
@@ -821,13 +862,13 @@ export default function MateriAjarPage() {
                                         }
                                       }}
                                       title={item.file ? 'Unduh' : 'Buka link'}
-                                >
-                                  <ExternalLink className="h-4 w-4" />
-                                </a>
+                                    >
+                                      <ExternalLink className="h-4 w-4" />
+                                    </a>
                                   </>
-                              ) : (
+                                ) : (
                                   <span className="w-9 h-9 inline-flex items-center justify-center text-slate-300">—</span>
-                              )}
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -857,8 +898,8 @@ export default function MateriAjarPage() {
                   </div>
                 </div>
                 <button type="button" onClick={() => setDetailModalItem(item)} className="text-left w-full">
-                    <h3 className="font-bold text-slate-900 mb-1.5 line-clamp-2 hover:text-teal-600 transition-colors">{item.judul}</h3>
-                  </button>
+                  <h3 className="font-bold text-slate-900 mb-1.5 line-clamp-2 hover:text-teal-600 transition-colors">{item.judul}</h3>
+                </button>
                 {deskripsiShort && <p className="text-sm text-slate-500 line-clamp-2 mb-3">{deskripsiShort}</p>}
                 <p className="text-xs text-slate-400 mb-4">Pert. {item.pertemuanKe ?? '—'} · {tanggalFormatted}</p>
                 <div className="flex items-center gap-4 text-sm mb-4">
@@ -983,10 +1024,10 @@ export default function MateriAjarPage() {
           file={
             previewItem.file
               ? {
-                  url: previewItem.file.url,
-                  name: previewItem.file.name,
-                  mime: previewItem.file.mime,
-                }
+                url: previewItem.file.url,
+                name: previewItem.file.name,
+                mime: previewItem.file.mime,
+              }
               : undefined
           }
           link={previewItem.link}

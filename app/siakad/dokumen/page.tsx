@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getKRSMahasiswa, getTranskrip, getIPK } from '../lib/api';
+import { getMahasiswaByUser, getKRSMahasiswa, getTranskrip, getIPK, getAcademicInfo, getStrapiMediaUrl } from '../lib/api';
 import { Download, FileText, Award, GraduationCap, Printer, FileCheck } from 'lucide-react';
 
 export default function DokumenPage() {
   const { token } = useAuth();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
   const [mahasiswa, setMahasiswa] = useState<any>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [downloadLoading, setDownloadLoading] = useState<'khs' | 'transkrip' | 'surat' | null>(null);
   const [selectedSemester, setSelectedSemester] = useState<string>('');
@@ -30,22 +31,28 @@ export default function DokumenPage() {
         if (storedUser) {
           const userData = JSON.parse(storedUser);
           try {
-            const mahasiswaRes = await fetch(
-              `${process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337'}/api/siakad/mahasiswa/by-nim/${encodeURIComponent(userData.username)}`,
-              {
-                headers: {
-                  'Authorization': `Bearer ${token}`,
-                  'Content-Type': 'application/json',
-                },
-              }
-            );
-            
+            const [mahasiswaRes, infoRes] = await Promise.all([
+              fetch(
+                `${process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337'}/api/siakad/mahasiswa/by-nim/${encodeURIComponent(userData.username)}`,
+                {
+                  headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                }
+              ),
+              getAcademicInfo(token)
+            ]);
+
             if (mahasiswaRes.ok) {
               const data = await mahasiswaRes.json();
               setMahasiswa(data.data);
             }
+            if (infoRes.data) {
+              setAcademicInfo(infoRes.data);
+            }
           } catch (err) {
-            console.error('Error loading mahasiswa detail:', err);
+            console.error('Error loading data detail:', err);
           }
         }
       } catch (error) {
@@ -66,12 +73,12 @@ export default function DokumenPage() {
 
     const [tahunAkademik, semester] = selectedSemester.split('|');
     setDownloadLoading('khs');
-    
+
     try {
       const krsRes = await getKRSMahasiswa(mahasiswaId, token, tahunAkademik, semester);
       const transkripRes = await getTranskrip(mahasiswaId, token);
-      
-      const nilaiSemester = transkripRes.data?.nilai?.filter((n: any) => 
+
+      const nilaiSemester = transkripRes.data?.nilai?.filter((n: any) =>
         n.tahunAkademik === tahunAkademik && n.semester === semester
       ) || [];
 
@@ -93,7 +100,7 @@ export default function DokumenPage() {
     try {
       const transkripRes = await getTranskrip(mahasiswaId, token);
       const ipkRes = await getIPK(mahasiswaId, token);
-      
+
       const htmlContent = generateTranskripHTML(mahasiswa, transkripRes.data?.nilai || [], ipkRes.data?.ipk || 0);
       const ok = printDocument(htmlContent, `Transkrip_${mahasiswa?.nim}`);
       if (!ok) alert('Popup blocker mungkin mencegah jendela print. Silakan izinkan popup untuk situs ini.');
@@ -121,11 +128,11 @@ export default function DokumenPage() {
   const printDocument = (htmlContent: string, _filename: string): boolean => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return false;
-    
+
     printWindow.document.write(htmlContent);
     printWindow.document.close();
     printWindow.focus();
-    
+
     setTimeout(() => {
       printWindow.print();
     }, 250);
@@ -143,6 +150,9 @@ export default function DokumenPage() {
       }
     });
     const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : '0.00';
+    const faculty = mhs?.program?.faculty_rel || {};
+    const namaFakultas = faculty.namaFakultas || 'Sains dan Teknologi';
+    const logoUrl = getStrapiMediaUrl(academicInfo?.logoUrl) || "/Universitas_Saintek_Muhammadiyah.png";
 
     return `
       <!DOCTYPE html>
@@ -150,69 +160,118 @@ export default function DokumenPage() {
       <head>
         <title>KHS - ${mhs?.nim}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 20px; }
+          body { font-family: 'Times New Roman', Times, serif; padding: 40px; color: #000; }
+          .kop-surat { display: flex; align-items: center; gap: 20px; border-bottom: 4px double #000; pb: 10px; margin-bottom: 30px; }
+          .kop-surat img { width: 80px; height: 80px; object-fit: contain; }
+          .kop-surat .text { flex: 1; text-align: center; }
+          .kop-surat h2 { margin: 0; font-size: 18pt; text-transform: uppercase; }
+          .kop-surat h3 { margin: 2px 0; font-size: 16pt; text-transform: uppercase; }
+          .kop-surat p { margin: 2px 0; font-size: 9pt; font-family: Arial, sans-serif; }
+          
           .header { text-align: center; margin-bottom: 30px; }
-          .header h1 { margin: 0; font-size: 24px; }
-          .header h2 { margin: 5px 0; font-size: 18px; color: #666; }
-          .info { margin-bottom: 20px; }
+          .header h1 { margin: 0; font-size: 14pt; text-decoration: underline; font-weight: bold; }
+          .header p { margin: 5px 0; font-size: 11pt; font-weight: bold; }
+          
+          .info { margin-bottom: 20px; font-size: 11pt; }
           .info table { width: 100%; border-collapse: collapse; }
-          .info td { padding: 8px; border-bottom: 1px solid #ddd; }
-          .info td:first-child { font-weight: bold; width: 150px; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-          th, td { padding: 10px; text-align: left; border: 1px solid #ddd; }
-          th { background-color: #f5f5f5; font-weight: bold; }
-          .footer { margin-top: 30px; text-align: right; }
-          @media print { body { padding: 0; } }
+          .info td { padding: 4px 0; border: none; }
+          .info td:first-child { width: 140px; }
+          
+          .content-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10pt; }
+          .content-table th, .content-table td { padding: 8px; border: 1px solid #000; }
+          .content-table th { background-color: #f2f2f2; text-align: center; font-weight: bold; }
+          .content-table td.center { text-align: center; }
+          
+          .footer { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+          .signature { text-align: center; font-size: 11pt; }
+          .signature .space { height: 96px; display: flex; align-items: center; justify-content: center; }
+          .signature .space img { max-height: 96px; object-fit: contain; }
+          .signature .name { font-weight: bold; text-decoration: underline; }
+          
+          @media print { 
+            body { padding: 0; }
+            @page { margin: 2cm; }
+          }
         </style>
       </head>
       <body>
-        <div class="header">
-          <h1>KARTU HASIL STUDI (KHS)</h1>
-          <h2>Semester ${semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${tahunAkademik}</h2>
+        <div class="kop-surat">
+          <img src="${logoUrl}" alt="Logo">
+          <div class="text">
+            <h2>${academicInfo?.namaKampus || 'Universitas Saintek Muhammadiyah'}</h2>
+            <h3>${namaFakultas}</h3>
+            <p>${academicInfo?.alamat || '-'}</p>
+            <p>Telp: ${academicInfo?.telepon || '-'} | Website: ${academicInfo?.website || '-'} | Email: ${academicInfo?.email || '-'}</p>
+          </div>
         </div>
+
+        <div className="header">
+          <h1>KARTU HASIL STUDI (KHS)</h1>
+          <p>Tahun Akademik ${tahunAkademik} — Semester ${semester === 'ganjil' ? 'Ganjil' : 'Genap'}</p>
+        </div>
+
         <div class="info">
           <table>
-            <tr><td>NIM</td><td>${mhs?.nim || '-'}</td></tr>
-            <tr><td>Nama</td><td>${mhs?.nama || '-'}</td></tr>
-            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
-            <tr><td>Semester</td><td>${mhs?.semester || '-'}</td></tr>
+            <tr><td>NAMA</td><td>: ${mhs?.nama || '-'}</td></tr>
+            <tr><td>NIM</td><td>: ${mhs?.nim || '-'}</td></tr>
+            <tr><td>PROGRAM STUDI</td><td>: ${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
           </table>
         </div>
-        <table>
+
+        <table class="content-table">
           <thead>
             <tr>
-              <th>No</th>
-              <th>Kode</th>
+              <th width="5%">No</th>
+              <th width="15%">Kode</th>
               <th>Mata Kuliah</th>
-              <th>SKS</th>
-              <th>Nilai</th>
-              <th>Grade</th>
-              <th>Bobot</th>
+              <th width="8%">SKS</th>
+              <th width="8%">Nilai</th>
+              <th width="8%">Grade</th>
+              <th width="8%">Bobot</th>
             </tr>
           </thead>
           <tbody>
-            ${nilaiList.map((nilai, idx) => `
+            ${nilaiList.length > 0 ? nilaiList.map((nilai, idx) => `
               <tr>
-                <td>${idx + 1}</td>
-                <td>${nilai.matakuliah?.kode || '-'}</td>
+                <td class="center">${idx + 1}</td>
+                <td class="center">${nilai.matakuliah?.kode || '-'}</td>
                 <td>${nilai.matakuliah?.nama || '-'}</td>
-                <td>${nilai.matakuliah?.sks || 0}</td>
-                <td>${nilai.nilaiAkhir || '-'}</td>
-                <td>${nilai.grade || '-'}</td>
-                <td>${nilai.bobot || '-'}</td>
+                <td class="center">${nilai.matakuliah?.sks || 0}</td>
+                <td class="center">${nilai.nilaiAkhir || '-'}</td>
+                <td class="center">${nilai.grade || '-'}</td>
+                <td class="center">${nilai.bobot || '-'}</td>
               </tr>
-            `).join('')}
+            `).join('') : '<tr><td colspan="7" class="center">Belum ada data nilai</td></tr>'}
           </tbody>
           <tfoot>
-            <tr>
-              <td colspan="3" style="text-align: right; font-weight: bold;">IPS: ${ips}</td>
-              <td style="font-weight: bold;">${totalSks}</td>
-              <td colspan="3"></td>
+            <tr style="font-weight: bold; background-color: #f9f9f9;">
+              <td colspan="3" style="text-align: right;">Total SKS & Indeks Prestasi Semester (IPS)</td>
+              <td class="center">${totalSks}</td>
+              <td colspan="2"></td>
+              <td class="center">${ips}</td>
             </tr>
           </tfoot>
         </table>
+
         <div class="footer">
-          <p>Dicetak pada: ${new Date().toLocaleDateString('id-ID')}</p>
+          <div class="signature">
+            <p>Mengetahui,</p>
+            <p>Ketua Program Studi</p>
+            <div class="space">
+              ${mhs?.program?.ttdKaprodi ? `<img src="${getStrapiMediaUrl(mhs.program.ttdKaprodi)}" alt="TTD">` : ''}
+            </div>
+            <p class="name">${mhs?.program?.namaKaprodi || '____________________'}</p>
+            <p>NIDN. ${mhs?.program?.nidnKaprodi || '....................'}</p>
+          </div>
+          <div class="signature">
+            <p>${academicInfo?.kota || 'Jakarta'}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <p>Dekan,</p>
+            <div class="space">
+              ${faculty.ttdDekan ? `<img src="${getStrapiMediaUrl(faculty.ttdDekan)}" alt="TTD">` : ''}
+            </div>
+            <p class="name">${faculty.namaDekan || '____________________'}</p>
+            <p>NIDN. ${faculty.nidnDekan || '....................'}</p>
+          </div>
         </div>
       </body>
       </html>
@@ -220,7 +279,6 @@ export default function DokumenPage() {
   };
 
   const generateTranskripHTML = (mhs: any, nilaiList: any[], ipk: number) => {
-    // Group by semester
     const groupedBySemester: Record<string, any[]> = {};
     nilaiList.forEach((nilai) => {
       const key = `${nilai.tahunAkademik || '-'}|${nilai.semester || '-'}`;
@@ -228,94 +286,149 @@ export default function DokumenPage() {
       groupedBySemester[key].push(nilai);
     });
 
+    const sortedSemesters = Object.keys(groupedBySemester).sort();
+    const faculty = mhs?.program?.faculty_rel || {};
+    const namaFakultas = faculty.namaFakultas || 'Sains dan Teknologi';
+    const logoUrl = getStrapiMediaUrl(academicInfo?.logoUrl) || "/Universitas_Saintek_Muhammadiyah.png";
+
     return `
       <!DOCTYPE html>
       <html>
       <head>
         <title>Transkrip Nilai - ${mhs?.nim}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 20px; }
+          body { font-family: 'Times New Roman', Times, serif; padding: 40px; color: #000; }
+          .kop-surat { display: flex; align-items: center; gap: 20px; border-bottom: 4px double #000; pb: 10px; margin-bottom: 30px; }
+          .kop-surat img { width: 80px; height: 80px; object-fit: contain; }
+          .kop-surat .text { flex: 1; text-align: center; }
+          .kop-surat h2 { margin: 0; font-size: 18pt; text-transform: uppercase; }
+          .kop-surat h3 { margin: 2px 0; font-size: 16pt; text-transform: uppercase; }
+          .kop-surat p { margin: 2px 0; font-size: 9pt; font-family: Arial, sans-serif; }
+          
           .header { text-align: center; margin-bottom: 30px; }
-          .header h1 { margin: 0; font-size: 24px; }
-          .info { margin-bottom: 20px; }
+          .header h1 { margin: 0; font-size: 15pt; text-decoration: underline; font-weight: bold; text-transform: uppercase; }
+          
+          .info { margin-bottom: 20px; font-size: 11pt; }
           .info table { width: 100%; border-collapse: collapse; }
-          .info td { padding: 8px; border-bottom: 1px solid #ddd; }
-          .info td:first-child { font-weight: bold; width: 150px; }
-          table { width: 100%; border-collapse: collapse; margin-top: 20px; margin-bottom: 30px; }
-          th, td { padding: 10px; text-align: left; border: 1px solid #ddd; }
-          th { background-color: #f5f5f5; font-weight: bold; }
-          .semester-header { background-color: #e5e5e5; font-weight: bold; }
-          .footer { margin-top: 30px; text-align: center; }
-          .ipk { font-size: 20px; font-weight: bold; color: #059669; margin: 20px 0; }
-          @media print { body { padding: 0; } }
+          .info td { padding: 4px 0; border: none; }
+          .info td:first-child { width: 140px; }
+          
+          .semester-title { font-size: 11pt; font-weight: bold; margin-top: 20px; border-bottom: 1px solid #000; display: inline-block; }
+          
+          .content-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9pt; }
+          .content-table th, .content-table td { padding: 6px; border: 1px solid #000; }
+          .content-table th { background-color: #f2f2f2; text-align: center; font-weight: bold; }
+          .content-table td.center { text-align: center; }
+          
+          .ipk-section { margin-top: 30px; padding: 10px; border: 2px solid #000; display: inline-block; font-size: 12pt; font-weight: bold; text-align: center; width: 100%; }
+          
+          .footer { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+          .signature { text-align: center; font-size: 11pt; }
+          .signature .space { height: 96px; display: flex; align-items: center; justify-content: center; }
+          .signature .space img { max-height: 96px; object-fit: contain; }
+          .signature .name { font-weight: bold; text-decoration: underline; }
+          
+          @media print { body { padding: 0; } @page { margin: 1.5cm; } }
         </style>
       </head>
       <body>
-        <div class="header">
-          <h1>TRANSKRIP NILAI</h1>
+        <div class="kop-surat">
+          <img src="${logoUrl}" alt="Logo">
+          <div class="text">
+            <h2>${academicInfo?.namaKampus || 'Universitas Saintek Muhammadiyah'}</h2>
+            <h3>${namaFakultas}</h3>
+            <p>${academicInfo?.alamat || '-'}</p>
+            <p>Telp: ${academicInfo?.telepon || '-'} | Website: ${academicInfo?.website || '-'} | Email: ${academicInfo?.email || '-'}</p>
+          </div>
         </div>
+
+        <div class="header">
+          <h1>TRANSKRIP NILAI AKADEMIK</h1>
+        </div>
+
         <div class="info">
           <table>
-            <tr><td>NIM</td><td>${mhs?.nim || '-'}</td></tr>
-            <tr><td>Nama</td><td>${mhs?.nama || '-'}</td></tr>
-            <tr><td>Program Studi</td><td>${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
-            <tr><td>Tahun Masuk</td><td>${mhs?.tahunMasuk || '-'}</td></tr>
+            <tr><td>NAMA</td><td>: ${mhs?.nama || '-'}</td></tr>
+            <tr><td>NIM</td><td>: ${mhs?.nim || '-'}</td></tr>
+            <tr><td>PROGRAM STUDI</td><td>: ${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
+            <tr><td>TAHUN MASUK</td><td>: ${mhs?.tahunMasuk || '-'}</td></tr>
           </table>
         </div>
-        ${Object.entries(groupedBySemester).map(([key, nilaiSemester]) => {
-          const [tahunAkademik, semester] = key.split('|');
-          let totalBobot = 0;
-          let totalSks = 0;
-          nilaiSemester.forEach((nilai) => {
-            if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
-              totalBobot += nilai.bobot * nilai.matakuliah.sks;
-              totalSks += nilai.matakuliah.sks;
-            }
-          });
-          const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : '0.00';
-          
-          return `
-            <h3>Semester ${semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${tahunAkademik}</h3>
-            <table>
+
+        ${sortedSemesters.map((key) => {
+      const [tahunAkademik, semester] = key.split('|');
+      const nilaiSemester = groupedBySemester[key];
+      let totalBobot = 0;
+      let totalSks = 0;
+      nilaiSemester.forEach((nilai) => {
+        if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
+          totalSks += nilai.matakuliah.sks;
+          totalBobot += nilai.bobot * nilai.matakuliah.sks;
+        }
+      });
+      const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : '0.00';
+
+      return `
+            <div class="semester-title">SEMESTER ${semester === 'ganjil' ? 'GANJIL' : 'GENAP'} ${tahunAkademik}</div>
+            <table class="content-table">
               <thead>
                 <tr>
-                  <th>No</th>
-                  <th>Kode</th>
+                  <th width="5%">No</th>
+                  <th width="15%">Kode</th>
                   <th>Mata Kuliah</th>
-                  <th>SKS</th>
-                  <th>Nilai</th>
-                  <th>Grade</th>
-                  <th>Bobot</th>
+                  <th width="8%">SKS</th>
+                  <th width="8%">Nilai</th>
+                  <th width="8%">Grade</th>
+                  <th width="8%">Bobot</th>
                 </tr>
               </thead>
               <tbody>
                 ${nilaiSemester.map((nilai, idx) => `
                   <tr>
-                    <td>${idx + 1}</td>
-                    <td>${nilai.matakuliah?.kode || '-'}</td>
+                    <td class="center">${idx + 1}</td>
+                    <td class="center">${nilai.matakuliah?.kode || '-'}</td>
                     <td>${nilai.matakuliah?.nama || '-'}</td>
-                    <td>${nilai.matakuliah?.sks || 0}</td>
-                    <td>${nilai.nilaiAkhir || '-'}</td>
-                    <td>${nilai.grade || '-'}</td>
-                    <td>${nilai.bobot || '-'}</td>
+                    <td class="center">${nilai.matakuliah?.sks || 0}</td>
+                    <td class="center">${nilai.nilaiAkhir || '-'}</td>
+                    <td class="center">${nilai.grade || '-'}</td>
+                    <td class="center">${nilai.bobot || '-'}</td>
                   </tr>
                 `).join('')}
               </tbody>
               <tfoot>
-                <tr>
-                  <td colspan="3" style="text-align: right; font-weight: bold;">IPS: ${ips}</td>
-                  <td style="font-weight: bold;">${totalSks}</td>
+                <tr style="font-weight: bold; background-color: #f9f9f9;">
+                  <td colspan="3" style="text-align: right;">IPS: ${ips}</td>
+                  <td class="center">${totalSks}</td>
                   <td colspan="3"></td>
                 </tr>
               </tfoot>
             </table>
           `;
-        }).join('')}
-        <div class="ipk" style="text-align: center;">
-          IPK: ${ipk.toFixed(2)}
+    }).join('')}
+
+        <div class="ipk-section">
+          INDEKS PRESTASI KUMULATIF (IPK): ${ipk.toFixed(2)}
         </div>
+
         <div class="footer">
-          <p>Dicetak pada: ${new Date().toLocaleDateString('id-ID')}</p>
+          <div class="signature">
+            <p>Mengetahui,</p>
+            <p>Ketua Program Studi</p>
+            <div class="space">
+              ${mhs?.program?.ttdKaprodi ? `<img src="${getStrapiMediaUrl(mhs.program.ttdKaprodi)}" alt="TTD">` : ''}
+            </div>
+            <p class="name">${mhs?.program?.namaKaprodi || '____________________'}</p>
+            <p>NIDN. ${mhs?.program?.nidnKaprodi || '....................'}</p>
+          </div>
+          <div class="signature">
+            <p>${academicInfo?.kota || 'Jakarta'}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <p>Dekan,</p>
+            <div class="space">
+              ${faculty.ttdDekan ? `<img src="${getStrapiMediaUrl(faculty.ttdDekan)}" alt="TTD">` : ''}
+            </div>
+            <p class="name">${faculty.namaDekan || '____________________'}</p>
+            <p>NIDN. ${faculty.nidnDekan || '....................'}</p>
+          </div>
         </div>
       </body>
       </html>
@@ -323,47 +436,86 @@ export default function DokumenPage() {
   };
 
   const generateSuratKeteranganHTML = (mhs: any) => {
+    const faculty = mhs?.program?.faculty_rel || {};
+    const namaFakultas = faculty.namaFakultas || 'Sains dan Teknologi';
+    const logoUrl = getStrapiMediaUrl(academicInfo?.logoUrl) || "/Universitas_Saintek_Muhammadiyah.png";
+    const currentYear = new Date().getFullYear();
+
     return `
       <!DOCTYPE html>
       <html>
       <head>
         <title>Surat Keterangan Aktif - ${mhs?.nim}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 40px; line-height: 1.8; }
+          body { font-family: 'Times New Roman', Times, serif; padding: 40px; color: #000; line-height: 1.6; }
+          .kop-surat { display: flex; align-items: center; gap: 20px; border-bottom: 4px double #000; pb: 10px; margin-bottom: 40px; }
+          .kop-surat img { width: 85px; height: 85px; object-fit: contain; }
+          .kop-surat .text { flex: 1; text-align: center; }
+          .kop-surat h2 { margin: 0; font-size: 18pt; text-transform: uppercase; }
+          .kop-surat h3 { margin: 2px 0; font-size: 16pt; text-transform: uppercase; }
+          .kop-surat p { margin: 2px 0; font-size: 9pt; font-family: Arial, sans-serif; }
+          
           .header { text-align: center; margin-bottom: 40px; }
-          .header h1 { margin: 0; font-size: 18px; font-weight: bold; text-decoration: underline; }
-          .content { text-align: justify; margin-bottom: 30px; }
-          .info { margin: 20px 0; }
-          .info table { width: 100%; border-collapse: collapse; }
-          .info td { padding: 5px; }
-          .info td:first-child { width: 200px; }
-          .footer { margin-top: 50px; text-align: right; }
-          @media print { body { padding: 20px; } }
+          .header h1 { margin: 0; font-size: 16pt; text-decoration: underline; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; }
+          .header p { margin: 5px 0; font-size: 11pt; font-family: Arial, sans-serif; }
+          
+          .content { text-align: justify; margin: 30px; font-size: 12pt; }
+          .indent { text-indent: 40px; }
+          
+          .info-table { border-collapse: collapse; margin: 25px 50px; }
+          .info-table td { padding: 6px; }
+          .info-table td:first-child { width: 180px; font-weight: bold; }
+          
+          .footer { margin-top: 60px; margin-right: 50px; text-align: right; font-size: 12pt; }
+          .signature-box { display: inline-block; text-align: center; min-width: 250px; }
+          .signature-space { height: 90px; display: flex; align-items: center; justify-content: center; }
+          .signature-space img { max-height: 90px; object-fit: contain; }
+          .name { font-weight: bold; text-decoration: underline; }
+          
+          @media print { body { padding: 0; } }
         </style>
       </head>
       <body>
-        <div class="header">
-          <h1>SURAT KETERANGAN AKTIF</h1>
-          <p>Nomor: SKA/${mhs?.nim}/${new Date().getFullYear()}</p>
-        </div>
-        <div class="content">
-          <p>Yang bertanda tangan di bawah ini, menerangkan bahwa:</p>
-          <div class="info">
-            <table>
-              <tr><td>NIM</td><td>: ${mhs?.nim || '-'}</td></tr>
-              <tr><td>Nama</td><td>: ${mhs?.nama || '-'}</td></tr>
-              <tr><td>Program Studi</td><td>: ${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
-              <tr><td>Semester</td><td>: ${mhs?.semester || '-'}</td></tr>
-              <tr><td>Status</td><td>: ${mhs?.statusMahasiswa === 'aktif' ? 'Aktif' : mhs?.statusMahasiswa || 'Aktif'}</td></tr>
-            </table>
+        <div class="kop-surat">
+          <img src="${logoUrl}" alt="Logo">
+          <div class="text">
+            <h2>${academicInfo?.namaKampus || 'Universitas Saintek Muhammadiyah'}</h2>
+            <h3>${namaFakultas}</h3>
+            <p>${academicInfo?.alamat || '-'}</p>
+            <p>Telp: ${academicInfo?.telepon || '-'} | Website: ${academicInfo?.website || '-'} | Email: ${academicInfo?.email || '-'}</p>
           </div>
-          <p>Adalah benar mahasiswa aktif di Universitas Saintek Muhammadiyah pada tahun akademik ${new Date().getFullYear()}/${new Date().getFullYear() + 1}.</p>
-          <p>Surat keterangan ini dibuat untuk keperluan yang bersangkutan.</p>
         </div>
+
+        <div class="header">
+          <h1>SURAT KETERANGAN MAHASISWA AKTIF</h1>
+          <p>Nomor: SKA/${mhs?.nim}/USM/${currentYear}</p>
+        </div>
+
+        <div class="content">
+          <p class="indent">Yang bertanda tangan di bawah ini, Dekan ${namaFakultas} ${academicInfo?.namaKampus || 'Universitas Saintek Muhammadiyah'}, dengan ini menyatakan bahwa:</p>
+          
+          <table class="info-table">
+            <tr><td>NAMA LENGKAP</td><td>: ${mhs?.nama || '-'}</td></tr>
+            <tr><td>NIM</td><td>: ${mhs?.nim || '-'}</td></tr>
+            <tr><td>PROGRAM STUDI</td><td>: ${typeof mhs?.program === 'object' ? (mhs.program.name || mhs.program.nama || '-') : mhs?.program || '-'}</td></tr>
+            <tr><td>SEMESTER</td><td>: ${mhs?.semester || '-'}</td></tr>
+            <tr><td>TAHUN AKADEMIK</td><td>: ${currentYear}/${currentYear + 1}</td></tr>
+            <tr><td>STATUS</td><td>: MAHASISWA AKTIF</td></tr>
+          </table>
+
+          <p class="indent">Adalah benar mahasiswa yang terdaftar dan sedang mengikuti kegiatan akademik pada tahun berjalan. Demikian surat keterangan ini diberikan agar dapat dipergunakan sebagaimana mestinya.</p>
+        </div>
+
         <div class="footer">
-          <p>${new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
-          <br><br><br>
-          <p>Ketua Program Studi</p>
+          <div class="signature-box">
+            <p>${academicInfo?.kota || 'Jakarta'}, ${new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
+            <p>Dekan,</p>
+            <div class="signature-space">
+              ${faculty.ttdDekan ? `<img src="${getStrapiMediaUrl(faculty.ttdDekan)}" alt="TTD">` : ''}
+            </div>
+            <p class="name">${faculty.namaDekan || '____________________'}</p>
+            <p>NIDN. ${faculty.nidnDekan || '....................'}</p>
+          </div>
         </div>
       </body>
       </html>
@@ -376,7 +528,7 @@ export default function DokumenPage() {
   useEffect(() => {
     async function loadSemesters() {
       if (!mahasiswaId || !token) return;
-      
+
       try {
         const krsRes = await getKRSMahasiswa(mahasiswaId, token);
         const semesters = new Set<string>();
@@ -390,7 +542,7 @@ export default function DokumenPage() {
         console.error('Error loading semesters:', error);
       }
     }
-    
+
     if (mahasiswaId) {
       loadSemesters();
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Share2, MessageCircle, Copy, Check } from "lucide-react";
 
 type Props = {
@@ -19,14 +19,14 @@ function encodeText(t: string) {
 
 export function ArticleShare({ title, url: urlProp }: Props) {
   const [copied, setCopied] = useState(false);
+  const [shareUrl, setShareUrl] = useState(urlProp ?? "");
 
-  const getUrl = useCallback(() => {
-    if (typeof window !== "undefined" && !urlProp) return window.location.href;
-    if (urlProp) return urlProp;
-    return "";
+  // Fix hydration mismatch: update shareUrl after initial client render
+  useEffect(() => {
+    if (!urlProp && typeof window !== "undefined") {
+      setShareUrl(window.location.href);
+    }
   }, [urlProp]);
-
-  const shareUrl = typeof window !== "undefined" ? getUrl() : urlProp ?? "";
 
   const handleCopy = useCallback(() => {
     const u = typeof window !== "undefined" ? window.location.href : urlProp ?? "";

@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Load dari localStorage saat mount
     const storedToken = localStorage.getItem('siakad_token');
     const storedUser = localStorage.getItem('siakad_user');
-    
+
     if (storedToken && storedUser) {
       setToken(storedToken);
       try {
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else if (data.message) {
           errorMsg = data.message;
         }
-        
+
         // Berikan hint yang lebih spesifik berdasarkan error
         let hint = '';
         if (res.status === 400) {
@@ -149,17 +149,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else if (res.status === 429) {
           hint = ' Terlalu banyak percobaan login. Tunggu beberapa saat.';
         }
-        
+
         return { success: false, error: errorMsg + hint };
       }
 
       const { jwt, user: userData } = data;
       if (isDev) console.log('[Auth] Login OK:', userData?.username, 'role:', userData?.role?.name);
 
+      // Simpan data dasar
       setToken(jwt);
       setUser(userData);
       localStorage.setItem('siakad_token', jwt);
       localStorage.setItem('siakad_user', JSON.stringify(userData));
+
+      // Deteksi role secara instan saat login berhasil
+      let detectedRole: 'dosen' | 'mahasiswa' = 'mahasiswa';
+      const roleName = userData?.role?.name?.toLowerCase();
+
+      if (roleName === 'dosen') {
+        detectedRole = 'dosen';
+      } else {
+        // Jika role di Strapi tidak eksplisit 'dosen', cek database siakad via API
+        try {
+          const dosenData = await getDosenByNidn(userData.username, jwt);
+          if (dosenData) detectedRole = 'dosen';
+        } catch (e) {
+          console.warn('[Auth] Role check failed, fallback to mahasiswa:', e);
+        }
+      }
+
+      localStorage.setItem('siakad_role', detectedRole);
+      setRoleByCheck(detectedRole);
+      roleCheckDone.current = true;
 
       return { success: true, user: userData, token: jwt };
     } catch (error: any) {

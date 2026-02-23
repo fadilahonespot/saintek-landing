@@ -5,6 +5,30 @@
 const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337';
 const isDev = typeof process !== 'undefined' && process.env.NODE_ENV === 'development';
 
+/**
+ * Helper untuk mendapatkan URL gambar lengkap dari Strapi atau lokal.
+ * Jika path diawali dengan /uploads/, maka akan ditambahkan base URL Strapi.
+ */
+export function getStrapiMediaUrl(path: any): string {
+  if (!path) return '';
+
+  let mediaPath = '';
+  if (typeof path === 'string') {
+    mediaPath = path;
+  } else if (Array.isArray(path) && path.length > 0) {
+    // Media field might be an array even if single
+    const first = path[0];
+    mediaPath = first?.url || (first?.attributes ? first.attributes.url : '');
+  } else if (typeof path === 'object') {
+    mediaPath = path.url || (path.attributes ? path.attributes.url : '');
+  }
+
+  if (!mediaPath || typeof mediaPath !== 'string') return '';
+  if (mediaPath.startsWith('http')) return mediaPath;
+  if (mediaPath.startsWith('/uploads/')) return `${STRAPI_URL}${mediaPath}`;
+  return mediaPath; // Path lokal
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -123,7 +147,7 @@ export async function getKRSMahasiswa(mahasiswaId: number, token: string, tahunA
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
   if (params.toString()) url += `?${params.toString()}`;
-  
+
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
@@ -152,7 +176,7 @@ export async function getIPS(mahasiswaId: number, token: string, tahunAkademik?:
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
   if (params.toString()) url += `?${params.toString()}`;
-  
+
   return apiRequest<{ data: { ips: number } }>(url, {}, token);
 }
 
@@ -178,8 +202,8 @@ export async function updateMahasiswaProfile(
   }, token);
 }
 
-// Upload file ke Strapi (untuk foto profil)
-export async function uploadFile(file: File, token: string): Promise<{ id: number }> {
+// Upload file ke Strapi (untuk foto profil, cover artikel, dll)
+export async function uploadFile(file: File, token: string): Promise<{ id: number; url: string }> {
   const formData = new FormData();
   formData.append('files', file);
   const res = await fetch(`${STRAPI_URL}/api/upload`, {
@@ -196,7 +220,7 @@ export async function uploadFile(file: File, token: string): Promise<{ id: numbe
   const json = await res.json();
   const list = Array.isArray(json) ? json : json?.data ?? json;
   const first = Array.isArray(list) ? list[0] : list;
-  if (first?.id != null) return { id: first.id };
+  if (first?.id != null && first?.url) return { id: first.id, url: first.url };
   throw new Error('Upload berhasil tetapi format respons tidak dikenali');
 }
 
@@ -220,6 +244,64 @@ export async function getTahunAkademikAktif(token: string) {
     return { data: { tahunAkademik: '2025/2026', semester: 'ganjil' } };
   }
 }
+export async function getDeadlineNilaiConfig(token: string, tahunAkademik: string, semester: string) {
+  try {
+    return apiRequest<{
+      data: {
+        deadlineNilai: string;
+        isLewatDeadline: boolean;
+        isSemesterBerakhir: boolean;
+        periodeMulai: string;
+        periodeAkhir: string;
+      };
+    }>(
+      `/api/siakad/config/deadline-nilai?tahunAkademik=${encodeURIComponent(tahunAkademik)}&semester=${encodeURIComponent(semester)}`,
+      {},
+      token
+    );
+  } catch (error: any) {
+    if (isDev) console.error('[getDeadlineNilaiConfig]', error.message);
+    return { data: { deadlineNilai: null, isLewatDeadline: false, isSemesterBerakhir: false, periodeMulai: '', periodeAkhir: '' } };
+  }
+}
+
+
+export async function getAcademicInfo(token: string) {
+  try {
+    return apiRequest<{
+      data: {
+        logoUrl?: string;
+        namaKampus: string;
+        namaFakultas: string;
+        alamat: string;
+        telepon: string;
+        website: string;
+        email: string;
+        namaRektor?: string;
+        nidnRektor?: string;
+        namaDekan?: string;
+        nidnDekan?: string;
+        namaKaprodi?: string;
+        nidnKaprodi?: string;
+        kota: string;
+      }
+    }>('/api/siakad/config/academic-info', {}, token);
+  } catch (error: any) {
+    if (isDev) console.error('[getAcademicInfo]', error.message);
+    return {
+      data: {
+        logoUrl: '/Universitas_Saintek_Muhammadiyah.png',
+        namaKampus: 'Universitas Muhammadiyah Surabaya',
+        namaFakultas: 'Fakultas Teknik dan Ilmu Komputer',
+        alamat: 'Jl. Sutorejo No.59, Surabaya, Jawa Timur 60113',
+        telepon: '(031) 3811966',
+        website: 'www.um-surabaya.ac.id',
+        email: 'ftik@um-surabaya.ac.id',
+        kota: 'Surabaya'
+      }
+    };
+  }
+}
 
 // Pengumuman APIs
 export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 'mahasiswa', page = 1) {
@@ -228,12 +310,12 @@ export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 
     const queryParts: string[] = [];
     queryParts.push('publicationState=live');
     queryParts.push('sort=publishedAt:desc');
-    
+
     // Pagination: gunakan page dan pageSize (bukan limit atau offset)
     // Pastikan hanya menggunakan page-based pagination
     queryParts.push(`pagination[page]=${encodeURIComponent(page)}`);
     queryParts.push(`pagination[pageSize]=${encodeURIComponent(limit)}`);
-    
+
     // Build filter query untuk targetAudience
     if (role === 'dosen') {
       // Dosen: public, dosen, dosen_dan_mahasiswa
@@ -249,9 +331,12 @@ export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 
       // Jika tidak ada role, hanya tampilkan public
       queryParts.push('filters[targetAudience][$eq]=public');
     }
-    
+
+    queryParts.push('populate[cover][populate]=*');
+    queryParts.push('populate[file][populate]=*');
+
     const url = `/api/announcements?${queryParts.join('&')}`;
-    const response = await apiRequest<{ 
+    const response = await apiRequest<{
       data: Array<{ id: number; title: string; slug: string; body?: string; content?: string; publishedAt: string; targetAudience?: string }>;
       meta?: {
         pagination?: {
@@ -262,7 +347,7 @@ export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 
         };
       };
     }>(url, {}, token);
-    
+
     // Fallback: filter di frontend jika API tidak support atau field belum ada
     if (response.data && role) {
       response.data = response.data.filter((item) => {
@@ -273,7 +358,7 @@ export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 
         return false;
       });
     }
-    
+
     return response;
   } catch (error: any) {
     if (isDev) console.error('[getPengumuman]', error.message);
@@ -295,16 +380,16 @@ export async function getPengumumanBySlug(token: string, slug: string, role?: 'd
       // Jika tidak ada role, hanya tampilkan public
       filterQuery = '&filters[targetAudience][$eq]=public';
     }
-    
-    const url = `/api/announcements?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live${filterQuery}`;
+
+    const url = `/api/announcements?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live${filterQuery}&populate[cover][populate]=*&populate[file][populate]=*`;
     const response = await apiRequest<{ data: Array<{ id: number; title: string; slug: string; body?: string; content?: string; publishedAt: string; targetAudience?: string }> }>(url, {}, token);
-    
+
     if (!response.data || response.data.length === 0) {
       return null;
     }
-    
+
     const item = response.data[0];
-    
+
     // Fallback: filter di frontend jika API tidak support atau field belum ada
     if (role) {
       const target = item.targetAudience || 'public';
@@ -317,7 +402,7 @@ export async function getPengumumanBySlug(token: string, slug: string, role?: 'd
         }
       }
     }
-    
+
     return item;
   } catch (error: any) {
     if (isDev) console.error('[getPengumumanBySlug]', error.message);
@@ -332,7 +417,7 @@ export async function getJadwalMahasiswa(mahasiswaId: number, token: string, tah
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
   if (params.toString()) url += `?${params.toString()}`;
-  
+
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
@@ -349,6 +434,23 @@ export async function getDosenByNidn(nidn: string, token: string) {
     if (isDev) console.error('[getDosenByNidn]', error.message);
     return null;
   }
+}
+
+export async function updateDosenProfile(
+  token: string,
+  data: {
+    telepon?: string;
+    gelarDepan?: string;
+    gelarBelakang?: string;
+    jenisKelamin?: string;
+    bidangKeahlian?: string;
+    foto?: number;
+  }
+) {
+  return apiRequest<{ data: any }>('/api/siakad/dosen/update-profile', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }, token);
 }
 
 export async function getJadwalDosen(
@@ -928,8 +1030,8 @@ export async function getAbsensiMahasiswa(
 
 // Mata Kuliah APIs
 export async function getMatakuliah(
-  token: string, 
-  filters?: { 
+  token: string,
+  filters?: {
     statusMatakuliah?: string;
     tahunAkademik?: string;
     semester?: string;
@@ -942,34 +1044,34 @@ export async function getMatakuliah(
     // Gunakan custom endpoint yang sudah dibuat di plugin siakad
     let url = '/api/siakad/matakuliah';
     const params = new URLSearchParams();
-    
+
     if (filters?.statusMatakuliah) {
       params.set('statusMatakuliah', filters.statusMatakuliah);
     }
-    
+
     if (filters?.tahunAkademik) {
       params.set('tahunAkademik', filters.tahunAkademik);
     }
-    
+
     if (filters?.semester) {
       params.set('semester', filters.semester);
     }
-    
+
     // Filter berdasarkan program/jurusan mahasiswa
     if (filters?.programId) {
       params.set('programId', filters.programId.toString());
     }
-    
+
     // Filter berdasarkan semester matakuliah (semester berapa mata kuliah itu diambil)
     if (filters?.semesterMahasiswa) {
       params.set('semesterMahasiswa', filters.semesterMahasiswa.toString());
     }
-    
+
     // Jika tahunAkademik dan semester ada, hanya tampilkan yang punya jadwal
     if (filters?.hanyaYangAdaJadwal !== false && filters?.tahunAkademik && filters?.semester) {
       params.set('hanyaYangAdaJadwal', 'true');
     }
-    
+
     if (params.toString()) {
       url += `?${params.toString()}`;
     }
@@ -980,4 +1082,179 @@ export async function getMatakuliah(
     if (isDev) console.error('[getMatakuliah]', error.message);
     return { data: [] };
   }
+}
+
+// ==================== ARTICLES (BLOG) ====================
+
+export type ArticlePagination = { page: number; pageSize: number; total: number; pageCount: number };
+
+export async function getArticles(
+  token: string,
+  options?: {
+    author?: string; // e.g. 'dosen:0422089501'
+    category?: string;
+    status?: 'draft' | 'published' | 'all';
+    page?: number;
+    pageSize?: number;
+    search?: string;
+  }
+) {
+  const params = new URLSearchParams();
+
+  if (options?.author) {
+    params.set('filters[author][$eq]', options.author);
+  }
+
+  if (options?.category) {
+    params.set('filters[categories][name][$eq]', options.category);
+  }
+
+  if (options?.status === 'published') {
+    params.set('publicationState', 'live');
+  } else if (options?.status === 'draft') {
+    params.set('publicationState', 'preview');
+    params.set('filters[publishedAt][$null]', 'true');
+  } else if (options?.status === 'all') {
+    params.set('publicationState', 'preview');
+  }
+
+  if (options?.search) {
+    params.set('filters[title][$containsi]', options.search);
+  }
+
+  params.set('pagination[page]', String(options?.page || 1));
+  params.set('pagination[pageSize]', String(options?.pageSize || 10));
+  params.set('populate', '*');
+  params.set('sort', 'createdAt:desc');
+
+  const url = `/api/articles?${params.toString()}`;
+  return apiRequest<{
+    data: any[];
+    meta: { pagination: ArticlePagination }
+  }>(url, {}, token);
+}
+
+export async function getDosenArticlesStats(token: string, nidn: string) {
+  try {
+    const authorFilter = `dosen:${nidn}`;
+    const [all, published, draft, comments, articlesData] = await Promise.all([
+      getArticles(token, { author: authorFilter, status: 'all', pageSize: 1 }),
+      getArticles(token, { author: authorFilter, status: 'published', pageSize: 1 }),
+      getArticles(token, { author: authorFilter, status: 'draft', pageSize: 1 }),
+      apiRequest<any>(`/api/comments?filters[article][author][$eq]=${encodeURIComponent(authorFilter)}&pagination[pageSize]=1`, {}, token),
+      getArticles(token, { author: authorFilter, status: 'all', pageSize: 100 }) // Ambil sampai 100 artikel untuk sum views
+    ]);
+
+    const totalViews = (articlesData.data || []).reduce((acc: number, curr: any) => acc + (curr.views || 0), 0);
+
+    return {
+      total: all.meta.pagination.total || 0,
+      published: published.meta.pagination.total || 0,
+      draft: draft.meta.pagination.total || 0,
+      comments: comments.meta?.pagination?.total || 0,
+      views: totalViews,
+    };
+  } catch (error) {
+    console.error('[getDosenArticlesStats]', error);
+    return { total: 0, published: 0, draft: 0, comments: 0, views: 0 };
+  }
+}
+
+export async function getArticleBySlug(slug: string, token: string) {
+  // 1. Coba cari berdasarkan field 'slug'
+  const slugUrl = `/api/articles?filters[slug][$eq]=${encodeURIComponent(slug)}&populate=*&publicationState=preview`;
+  try {
+    const resSlug = await apiRequest<{ data: any[] }>(slugUrl, {}, token);
+    if (resSlug.data && resSlug.data.length > 0) {
+      return resSlug.data[0];
+    }
+
+    // 2. Jika tidak ketemu, coba anggap 'slug' adalah 'documentId' (Strapi 5)
+    const idUrl = `/api/articles/${slug}?populate=*&publicationState=preview`;
+    const resId = await apiRequest<{ data: any }>(idUrl, {}, token);
+    if (resId.data) {
+      return resId.data;
+    }
+  } catch (e) {
+    console.error("[API] Error fetching article by slug/id:", e);
+  }
+  return null;
+}
+
+export async function createArticle(
+  token: string,
+  data: {
+    title: string;
+    slug?: string;
+    content: string;
+    author: string; // Harus format 'dosen:NIDN'
+    categories?: number[];
+    coverImage?: string;
+    publishedAt?: string | null; // null untuk draft
+  }
+) {
+  return apiRequest<{ data: any }>('/api/articles', {
+    method: 'POST',
+    body: JSON.stringify({ data }),
+  }, token);
+}
+
+export async function updateArticle(
+  articleId: string | number,
+  token: string,
+  data: {
+    title?: string;
+    slug?: string;
+    content?: string;
+    categories?: number[];
+    coverImage?: string;
+    publishedAt?: string | null;
+  }
+) {
+  return apiRequest<{ data: any }>(`/api/articles/${articleId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ data }),
+  }, token);
+}
+
+export async function deleteArticle(articleId: string | number, token: string) {
+  return apiRequest<{ data: any }>(`/api/articles/${articleId}`, {
+    method: 'DELETE',
+  }, token);
+}
+
+export async function getCategories(token: string) {
+  return apiRequest<{ data: any[] }>('/api/categories?sort=name:asc', {}, token);
+}
+
+// Comments Artikel
+export async function getArticleComments(articleDocumentId: string, token: string) {
+  return apiRequest<{ data: any[] }>(
+    `/api/comments?filters[article][documentId][$eq]=${encodeURIComponent(articleDocumentId)}&populate=*&sort=createdAt:asc`,
+    {},
+    token
+  );
+}
+
+export async function getArticleCommentCount(articleDocumentId: string, token: string) {
+  const url = `/api/comments?filters[article][documentId][$eq]=${encodeURIComponent(articleDocumentId)}&pagination[limit]=1`;
+  const res = await apiRequest<{ meta: { pagination: { total: number } } }>(url, {}, token);
+  return res.meta?.pagination?.total || 0;
+}
+
+export async function createArticleComment(
+  data: { articleDocumentId: string; authorName: string; authorEmail: string; content: string },
+  token: string
+) {
+  return apiRequest<{ data: any }>('/api/comments', {
+    method: 'POST',
+    body: JSON.stringify({
+      data: {
+        article: data.articleDocumentId,
+        authorName: data.authorName,
+        authorEmail: data.authorEmail,
+        content: data.content,
+      },
+    }),
+  }, token);
 }

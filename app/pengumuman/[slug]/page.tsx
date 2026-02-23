@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Calendar, ArrowLeft, ArrowRight, FileText, ChevronRight, ChevronLeft } from "lucide-react";
-import { getAnnouncementBySlug, getAnnouncements, excerpt } from "@/lib/strapi";
+import { Calendar, ArrowLeft, ArrowRight, FileText, ChevronRight, ChevronLeft, Download } from "lucide-react";
+import { getAnnouncementBySlug, getAnnouncements, excerpt, resolveStrapiMediaUrl } from "@/lib/strapi";
+import Image from "next/image";
 import { ArticleShare } from "@/app/components/ArticleShare";
 import { PrintButton } from "@/app/components/PrintButton";
 
@@ -23,10 +24,10 @@ function bodyToHtmlOrText(body: unknown): { html?: string; text?: string } {
       ? body
       : Array.isArray(body)
         ? body
-            .map((b: { children?: { text?: string }[] }) =>
-              b.children?.map((c) => c.text ?? "").join("")
-            )
-            .join("\n\n")
+          .map((b: { children?: { text?: string }[] }) =>
+            b.children?.map((c) => c.text ?? "").join("")
+          )
+          .join("\n\n")
         : "";
   if (!raw.trim()) return {};
   if (raw.trimStart().startsWith("<")) {
@@ -38,8 +39,8 @@ function bodyToHtmlOrText(body: unknown): { html?: string; text?: string } {
     paragraphs.length === 0
       ? ""
       : paragraphs
-          .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
-          .join("\n");
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+        .join("\n");
   return html ? { html } : {};
 }
 
@@ -135,6 +136,19 @@ export default async function PengumumanDetail({ params }: Props) {
                 </time>
               </div>
             )}
+
+            {/* Cover Image */}
+            {item.cover?.url && (
+              <div className="relative mt-8 aspect-video w-full overflow-hidden rounded-2xl border border-slate-200 shadow-lg">
+                <Image
+                  src={resolveStrapiMediaUrl(item.cover.url) ?? ""}
+                  alt={item.title ?? ""}
+                  fill
+                  className="object-cover"
+                  priority
+                />
+              </div>
+            )}
           </header>
 
           <div
@@ -145,6 +159,32 @@ export default async function PengumumanDetail({ params }: Props) {
               <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">{text}</div>
             ) : null}
           </div>
+
+          {/* File Attachment Section */}
+          {item.file?.url && (
+            <div className="mt-12 rounded-2xl border border-teal-100 bg-teal-50/30 p-6 sm:p-8">
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-teal-600 shadow-sm ring-1 ring-teal-100/50">
+                    <FileText className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">Lampiran Berkas Resmi</h3>
+                    <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">{item.file.name ?? "Dokumen Pengumuman"}</p>
+                  </div>
+                </div>
+                <a
+                  href={resolveStrapiMediaUrl(item.file.url) ?? ""}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-teal-600/20 transition-all hover:bg-teal-700 hover:scale-105 active:scale-100"
+                >
+                  <Download className="h-4 w-4" />
+                  Unduh Dokumen
+                </a>
+              </div>
+            </div>
+          )}
 
           {(prevItem || nextItem) && (
             <nav

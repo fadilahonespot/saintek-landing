@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { Calendar, ArrowLeft, ArrowRight, FileText, ChevronRight, Clock, ChevronLeft, Tags, MessageCircle, ShieldCheck } from "lucide-react";
-import { getArticleBySlug, getArticles, getCommentsByArticle } from "@/lib/strapi";
+import { Calendar, ArrowLeft, ArrowRight, FileText, ChevronRight, Clock, ChevronLeft, Tags, MessageCircle, ShieldCheck, User } from "lucide-react";
+import { getArticleBySlug, getArticles, getCommentsByArticle, hydrateArticleAuthor, incrementArticleViews } from "@/lib/strapi";
 import { resolveStrapiMediaUrl } from "@/lib/strapi";
 import { ArticleShare } from "@/app/components/ArticleShare";
 import { PrintButton } from "@/app/components/PrintButton";
@@ -12,15 +12,22 @@ type Props = { params: Promise<{ slug: string }> };
 
 export default async function BlogDetail({ params }: Props) {
   const { slug } = await params;
-  const [article, recentArticles, allForNav] = await Promise.all([
+  const [rawArticle, recentArticles, allForNav] = await Promise.all([
     getArticleBySlug(slug),
     getArticles(6),
     getArticles(30),
   ]);
-  if (!article) notFound();
+  if (!rawArticle) notFound();
+
+  // Increment views
+  await incrementArticleViews(rawArticle.documentId, rawArticle.views || 0);
+
+  const article = await hydrateArticleAuthor(rawArticle);
   const comments = await getCommentsByArticle(article.documentId);
 
-  const latestPosts = recentArticles.filter((a) => (a.slug ?? a.documentId) !== slug).slice(0, 5);
+  const rawLatestPosts = recentArticles.filter((a) => (a.slug ?? a.documentId) !== slug).slice(0, 5);
+  const latestPosts = await Promise.all(rawLatestPosts.map(a => hydrateArticleAuthor(a)));
+
   const navIndex = allForNav.findIndex((a) => (a.slug ?? a.documentId) === slug);
   const prevArticle = navIndex > 0 ? allForNav[navIndex - 1] : null;
   const nextArticle = navIndex >= 0 && navIndex < allForNav.length - 1 ? allForNav[navIndex + 1] : null;
@@ -101,26 +108,53 @@ export default async function BlogDetail({ params }: Props) {
             {article.excerpt && (
               <p className="mt-4 text-lg leading-relaxed text-slate-600">{article.excerpt}</p>
             )}
-            <div className="mt-6 flex flex-wrap items-center gap-4 text-sm text-slate-500">
-              {article.author && (
-                <span>
-                  <span className="font-medium">Penulis:</span> {article.author}
+            <div className="mt-6 flex flex-wrap items-center gap-6 text-sm text-slate-500">
+              {article.authorData ? (
+                <div className="flex items-center gap-3">
+                  <div className="relative h-10 w-10 overflow-hidden rounded-full border border-slate-200 bg-slate-100">
+                    {article.authorData.photo ? (
+                      <Image
+                        src={article.authorData.photo.startsWith('http') ? article.authorData.photo : `${process.env.NEXT_PUBLIC_STRAPI_URL}${article.authorData.photo}`}
+                        alt={article.authorData.name}
+                        fill
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-teal-500 text-white font-bold">
+                        {article.authorData.name.charAt(0)}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <p className="font-bold text-slate-900 leading-none">{article.authorData.name}</p>
+                    <p className="text-[11px] text-slate-400 mt-1 uppercase tracking-wider">{article.authorData.bidangKeahlian || 'Penulis'}</p>
+                  </div>
+                </div>
+              ) : article.author ? (
+                <div className="flex items-center gap-2">
+                  <User className="h-4 w-4 text-slate-400" />
+                  <span>
+                    <span className="font-medium text-slate-900">Penulis:</span> {article.author}
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center gap-4">
+                {article.publishedAt && (
+                  <time dateTime={article.publishedAt} className="flex items-center gap-1">
+                    <Calendar className="h-4 w-4" />
+                    {new Date(article.publishedAt).toLocaleDateString("id-ID", {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </time>
+                )}
+                <span className="flex items-center gap-1">
+                  <Clock className="h-4 w-4" />
+                  Baca ±{readMinutes} menit
                 </span>
-              )}
-              {article.publishedAt && (
-                <time dateTime={article.publishedAt} className="flex items-center gap-1">
-                  <Calendar className="h-4 w-4" />
-                  {new Date(article.publishedAt).toLocaleDateString("id-ID", {
-                    day: "numeric",
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </time>
-              )}
-              <span className="flex items-center gap-1">
-                <Clock className="h-4 w-4" />
-                Baca ±{readMinutes} menit
-              </span>
+              </div>
             </div>
             {article.categories && article.categories.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -155,7 +189,7 @@ export default async function BlogDetail({ params }: Props) {
           </div>
 
           {(prevArticle || nextArticle) && (
-            <nav className="mt-10 flex flex-col gap-4 border-t border-slate-200 pt-8 sm:flex-row sm:justify-between" aria-label="Navigasi artikel">
+            <nav className="mt-10 flex flex-col gap-4 border-t border-slate-200 pt-8 sm:flex-row sm:justify-between print:hidden" aria-label="Navigasi artikel">
               {prevArticle ? (
                 <Link
                   href={`/blog/${prevArticle.slug ?? prevArticle.documentId}`}
@@ -191,26 +225,29 @@ export default async function BlogDetail({ params }: Props) {
             </nav>
           )}
 
-          <section className="mt-12 border-t border-slate-200 pt-8" aria-label="Komentar">
+          <section className="mt-12 border-t border-slate-200 pt-8 print:hidden" aria-label="Komentar">
             <h2 className="flex items-center gap-2 font-serif text-xl font-semibold text-slate-900">
               <MessageCircle className="h-5 w-5 text-teal-600" />
               Komentar
             </h2>
-            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-teal-600" aria-hidden />
-              Komentar dimoderasi oleh admin. Hanya komentar yang disetujui yang akan ditampilkan.
-            </p>
             {comments.length > 0 ? (
               <ul className="mt-6 space-y-5">
                 {comments.map((c) => (
                   <li key={c.documentId} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                    <p className="font-medium text-slate-900">{c.authorName ?? "Anonim"}</p>
-                    {c.publishedAt && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium text-slate-900">{c.authorName ?? "Anonim"}</p>
+                      {c.authorName && (article.authorData?.name?.includes(c.authorName) || article.author?.includes(c.authorName)) && (
+                        <span className="inline-flex items-center rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-indigo-700">
+                          Penulis
+                        </span>
+                      )}
+                    </div>
+                    {c.createdAt && (
                       <time
-                        dateTime={c.publishedAt}
+                        dateTime={c.createdAt}
                         className="text-xs text-slate-500"
                       >
-                        {new Date(c.publishedAt).toLocaleDateString("id-ID", {
+                        {new Date(c.createdAt).toLocaleDateString("id-ID", {
                           day: "numeric",
                           month: "long",
                           year: "numeric",
@@ -228,7 +265,7 @@ export default async function BlogDetail({ params }: Props) {
           </section>
         </article>
 
-        <aside className="lg:pt-24">
+        <aside className="lg:pt-24 print:hidden">
           <div className="sticky top-24 rounded-xl border border-slate-200 bg-slate-50/50 p-5">
             <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-slate-900">
               <FileText className="h-5 w-5 text-teal-600" />
@@ -247,18 +284,25 @@ export default async function BlogDetail({ params }: Props) {
                         className="block rounded-lg py-2 text-sm font-medium text-slate-700 transition-colors hover:text-teal-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 focus-visible:outline-offset-2"
                       >
                         <span className="line-clamp-2">{a.title ?? "Tanpa judul"}</span>
-                        {a.publishedAt && (
-                          <time
-                            dateTime={a.publishedAt}
-                            className="mt-0.5 block text-xs font-normal text-slate-500"
-                          >
-                            {new Date(a.publishedAt).toLocaleDateString("id-ID", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })}
-                          </time>
-                        )}
+                        <div className="mt-1 flex flex-col gap-0.5">
+                          {(a.authorData?.name || a.author) && (
+                            <span className="text-[10px] text-teal-600 font-bold uppercase tracking-tight">
+                              By {a.authorData?.name || a.author}
+                            </span>
+                          )}
+                          {a.publishedAt && (
+                            <time
+                              dateTime={a.publishedAt}
+                              className="block text-[11px] font-normal text-slate-400"
+                            >
+                              {new Date(a.publishedAt).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </time>
+                          )}
+                        </div>
                       </Link>
                     </li>
                   );

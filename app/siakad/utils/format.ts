@@ -7,11 +7,11 @@
  */
 export function formatDate(dateString: string | Date | null | undefined): string {
   if (!dateString) return '-';
-  
+
   try {
     const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
     if (isNaN(date.getTime())) return '-';
-    
+
     return date.toLocaleDateString('id-ID', {
       year: 'numeric',
       month: 'long',
@@ -27,11 +27,11 @@ export function formatDate(dateString: string | Date | null | undefined): string
  */
 export function formatDateTime(dateString: string | Date | null | undefined): string {
   if (!dateString) return '-';
-  
+
   try {
     const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
     if (isNaN(date.getTime())) return '-';
-    
+
     return date.toLocaleDateString('id-ID', {
       year: 'numeric',
       month: 'long',
@@ -49,11 +49,11 @@ export function formatDateTime(dateString: string | Date | null | undefined): st
  */
 export function formatDateShort(dateString: string | Date | null | undefined): string {
   if (!dateString) return '-';
-  
+
   try {
     const date = typeof dateString === 'string' ? new Date(dateString) : dateString;
     if (isNaN(date.getTime())) return '-';
-    
+
     return date.toLocaleDateString('id-ID', {
       year: 'numeric',
       month: '2-digit',
@@ -69,7 +69,7 @@ export function formatDateShort(dateString: string | Date | null | undefined): s
  */
 export function formatTime(timeString: string | null | undefined): string {
   if (!timeString) return '-';
-  
+
   try {
     // Handle format "HH:MM:SS" atau "HH:MM"
     const parts = timeString.split(':');
@@ -111,7 +111,7 @@ export function formatNilai(nilai: number | null | undefined): string {
  */
 export function formatGrade(grade: string | null | undefined): string {
   if (!grade) return '-';
-  
+
   const gradeMap: Record<string, string> = {
     A: 'A',
     A_MINUS: 'A-',
@@ -124,7 +124,7 @@ export function formatGrade(grade: string | null | undefined): string {
     D: 'D',
     E: 'E',
   };
-  
+
   return gradeMap[grade] || grade;
 }
 
@@ -138,7 +138,7 @@ export function formatStatusKRS(status: string): { label: string; color: string 
     rejected: { label: 'Ditolak', color: 'bg-red-100 text-red-700' },
     cancelled: { label: 'Dibatalkan', color: 'bg-slate-100 text-slate-600' },
   };
-  
+
   return statusMap[status] || { label: status, color: 'bg-slate-100 text-slate-600' };
 }
 
@@ -153,7 +153,7 @@ export function formatStatusMahasiswa(status: string): string {
     lulus: 'Lulus',
     mengundurkan_diri: 'Mengundurkan Diri',
   };
-  
+
   return statusMap[status] || status;
 }
 
@@ -165,77 +165,27 @@ export function formatSemester(semester: 'ganjil' | 'genap' | string): string {
 }
 
 /**
- * Dapatkan periode mulai dan akhir semester (formatted Indonesia).
- * Ganjil: 1 Agt year1 - 31 Jan year2; Genap: 1 Feb - 31 Jul year2
+ * Dapatkan periode mulai dan akhir semester.
+ * DEPRECATED: Gunakan data dari API /api/siakad/config/deadline-nilai
  */
 export function getPeriodeSemester(
   tahunAkademik: string,
   semester: string
 ): { periodeMulai: string; periodeAkhir: string } | null {
-  const m = tahunAkademik?.match(/^(\d{4})\/(\d{4})$/);
-  if (!m) return null;
-  const year1 = parseInt(m[1], 10);
-  const year2 = parseInt(m[2], 10);
-  if (year2 !== year1 + 1) return null;
-
-  const sem = String(semester || '').toLowerCase();
-  let start: Date;
-  let end: Date;
-
-  if (sem === 'ganjil') {
-    start = new Date(year1, 7, 1);   // 1 Agustus
-    end = new Date(year2, 0, 31);    // 31 Januari
-  } else if (sem === 'genap') {
-    start = new Date(year2, 1, 1);   // 1 Februari
-    end = new Date(year2, 6, 31);    // 31 Juli
-  } else {
-    return null;
-  }
-
-  const fmt = (d: Date) =>
-    d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  return { periodeMulai: fmt(start), periodeAkhir: fmt(end) };
+  // Hardcode dihapus. Sekarang diserahkan ke API backend agar dinamis.
+  return null;
 }
 
 /**
- * Dapatkan deadline pengisian nilai untuk semester (Ganjil: 15 Feb, Genap: 15 Agu)
+ * Dapatkan deadline pengisian nilai.
+ * DEPRECATED: Gunakan data dari API /api/siakad/config/deadline-nilai
  */
 export function getDeadlineNilai(tahunAkademik: string, semester: string): string | null {
-  const m = tahunAkademik?.match(/^(\d{4})\/(\d{4})$/);
-  if (!m) return null;
-  const year2 = parseInt(m[2], 10);
-  const sem = String(semester || '').toLowerCase();
-  let deadline: Date;
-  if (sem === 'ganjil') {
-    deadline = new Date(year2, 1, 15); // 15 Februari
-  } else if (sem === 'genap') {
-    deadline = new Date(year2, 7, 15); // 15 Agustus
-  } else {
-    return null;
-  }
-  return deadline.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  // Hardcode dihapus. Sekarang diserahkan ke API backend agar dinamis.
+  return null;
 }
 
-/**
- * Dapatkan tahun akademik dan semester aktif berdasarkan tanggal berjalan.
- * Pola umum: Ganjil = Agt–Jan, Genap = Feb–Jul
- */
-export function getActiveTahunSemester(date?: Date): { tahunAkademik: string; semester: 'ganjil' | 'genap' } {
-  const d = date || new Date();
-  const month = d.getMonth() + 1; // 1-12
-  const year = d.getFullYear();
 
-  if (month >= 2 && month <= 7) {
-    // Feb–Jul: Semester Genap
-    return { tahunAkademik: `${year - 1}/${year}`, semester: 'genap' };
-  }
-  // Agt–Jan: Semester Ganjil
-  if (month >= 8) {
-    return { tahunAkademik: `${year}/${year + 1}`, semester: 'ganjil' };
-  }
-  // Januari: masih Ganjil tahun sebelumnya
-  return { tahunAkademik: `${year - 1}/${year}`, semester: 'ganjil' };
-}
 
 /**
  * Format hari
@@ -250,7 +200,7 @@ export function formatHari(hari: string): string {
     sabtu: 'Sabtu',
     minggu: 'Minggu',
   };
-  
+
   return hariMap[hari.toLowerCase()] || hari;
 }
 
@@ -259,11 +209,11 @@ export function formatHari(hari: string): string {
  */
 export function formatFileSize(bytes: number): string {
   if (bytes === 0) return '0 Bytes';
-  
+
   const k = 1024;
   const sizes = ['Bytes', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  
+
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
 }
 
@@ -276,10 +226,29 @@ export function truncateText(text: string, maxLength: number): string {
 }
 
 /**
- * Strip HTML tags
+ * Strip HTML tags / Extract text from Strapi Blocks
  */
-export function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, '').trim();
+export function stripHtml(text: unknown): string {
+  if (!text) return '';
+
+  if (typeof text === 'string') {
+    return text.replace(/<[^>]+>/g, '').trim();
+  }
+
+  if (Array.isArray(text)) {
+    // Handle Strapi Blocks format
+    return text
+      .map((block: any) => {
+        if (block.children && Array.isArray(block.children)) {
+          return block.children.map((child: any) => child.text ?? '').join('');
+        }
+        return '';
+      })
+      .join(' ')
+      .trim();
+  }
+
+  return '';
 }
 
 /**

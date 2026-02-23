@@ -20,11 +20,22 @@ export interface AuthResponse {
 }
 
 // Mahasiswa Types
+export interface Faculty {
+  id: number;
+  namaFakultas: string;
+  namaDekan?: string;
+  nidnDekan?: string;
+  ttdDekan?: any;
+}
+
 export interface Program {
   id: number;
   name: string;
   slug?: string;
-  faculty?: string;
+  namaKaprodi?: string;
+  nidnKaprodi?: string;
+  faculty_rel?: Faculty;
+  ttdKaprodi?: any;
 }
 
 export interface DosenWali {
@@ -146,6 +157,8 @@ export interface Pengumuman {
   publishedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  cover?: { url: string };
+  file?: { url: string; name: string };
 }
 
 // Materi Ajar Types

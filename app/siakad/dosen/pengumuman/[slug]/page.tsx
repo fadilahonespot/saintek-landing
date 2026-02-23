@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getPengumumanBySlug, getPengumuman } from '../../../lib/api';
+import { getPengumumanBySlug, getPengumuman, getStrapiMediaUrl } from '../../../lib/api';
 import { Calendar, ArrowLeft, FileText, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../../../components/Toast';
@@ -26,10 +26,10 @@ function bodyToHtmlOrText(body: unknown): { html?: string; text?: string } {
       ? body
       : Array.isArray(body)
         ? body
-            .map((b: { children?: { text?: string }[] }) =>
-              b.children?.map((c) => c.text ?? "").join("")
-            )
-            .join("\n\n")
+          .map((b: { children?: { text?: string }[] }) =>
+            b.children?.map((c) => c.text ?? "").join("")
+          )
+          .join("\n\n")
         : "";
   if (!raw.trim()) return {};
   if (raw.trimStart().startsWith("<")) {
@@ -41,8 +41,8 @@ function bodyToHtmlOrText(body: unknown): { html?: string; text?: string } {
     paragraphs.length === 0
       ? ""
       : paragraphs
-          .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
-          .join("\n");
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+        .join("\n");
   return html ? { html } : {};
 }
 
@@ -160,6 +160,15 @@ export default function DosenPengumumanDetailPage({ params }: Props) {
           </Link>
 
           <header>
+            {item.cover && (
+              <div className="mb-8 overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+                <img
+                  src={getStrapiMediaUrl(item.cover)}
+                  alt={item.title || "Cover"}
+                  className="aspect-video w-full object-cover"
+                />
+              </div>
+            )}
             <h1 className="font-serif text-3xl font-bold text-slate-900 sm:text-4xl">
               {item.title ?? "Tanpa judul"}
             </h1>
@@ -188,6 +197,28 @@ export default function DosenPengumumanDetailPage({ params }: Props) {
               <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">{text}</div>
             ) : null}
           </div>
+
+          {item.file && (
+            <div className="mt-10 rounded-2xl bg-teal-50 p-8 border border-teal-100 flex flex-col sm:flex-row items-center justify-between gap-6">
+              <div className="flex items-center gap-4">
+                <div className="h-12 w-12 rounded-xl bg-white border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
+                  <FileText className="h-6 w-6" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900">Lampiran Berkas</h4>
+                  <p className="text-sm text-slate-500">Dokumen resmi terkait pengumuman ini</p>
+                </div>
+              </div>
+              <a
+                href={getStrapiMediaUrl(item.file)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-12 items-center justify-center px-8 rounded-xl bg-slate-900 text-sm font-bold text-white shadow-xl shadow-slate-900/10 hover:bg-teal-600 hover:shadow-teal-600/20 transition-all uppercase tracking-widest"
+              >
+                Unduh Berkas
+              </a>
+            </div>
+          )}
 
           {(prevItem || nextItem) && (
             <nav

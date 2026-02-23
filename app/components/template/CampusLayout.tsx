@@ -1,3 +1,6 @@
+'use client';
+
+import { usePathname } from "next/navigation";
 import { CampusHeader } from "./CampusHeader";
 import { CampusFooter } from "./CampusFooter";
 import { FooterPortalSpacer } from "./FooterPortalSpacer";
@@ -11,6 +14,13 @@ type Props = {
 };
 
 export function CampusLayout({ campus, pages = [], children }: Props) {
+  const pathname = usePathname();
+  const isSiakad = pathname?.startsWith('/siakad');
+
+  if (isSiakad) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <CampusHeader campus={campus} pages={pages} />

@@ -79,79 +79,79 @@ export function CommentForm({ articleDocumentId, onSuccess }: Props) {
         >
           <ShieldCheck className="h-5 w-5 shrink-0 text-teal-600" aria-hidden />
           <div className="text-sm">
-            <p className="font-medium">Komentar Anda telah dikirim.</p>
+            <p className="font-medium">Komentar Anda telah berhasil ditambahkan.</p>
             <p className="mt-1 text-teal-700">
-              Komentar sedang dalam moderasi admin dan akan tampil di halaman ini setelah disetujui. Terima kasih.
+              Silakan muat ulang halaman ini untuk melihat komentar Anda. Terima kasih.
             </p>
           </div>
         </div>
       )}
       <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="comment-name" className="block text-sm font-medium text-slate-700">
-          Nama <span className="text-red-500">*</span>
-        </label>
-        <input
-          id="comment-name"
-          type="text"
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
-          placeholder="Nama Anda"
-          disabled={status === "loading"}
-        />
-      </div>
-      <div>
-        <label htmlFor="comment-email" className="block text-sm font-medium text-slate-700">
-          Email <span className="text-red-500">*</span>
-        </label>
-        <input
-          id="comment-email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
-          placeholder="email@contoh.com"
-          disabled={status === "loading"}
-        />
-      </div>
-      <div>
-        <label htmlFor="comment-content" className="block text-sm font-medium text-slate-700">
-          Komentar <span className="text-red-500">*</span>
-        </label>
-        <textarea
-          id="comment-content"
-          required
-          rows={4}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
-          placeholder="Tulis komentar Anda..."
-          disabled={status === "loading"}
-        />
-      </div>
-      {RECAPTCHA_SITE_KEY && (
-        <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium text-slate-700">Verifikasi</span>
-          <RecaptchaWidget siteKey={RECAPTCHA_SITE_KEY} widgetIdRef={recaptchaWidgetIdRef} />
+        <div>
+          <label htmlFor="comment-name" className="block text-sm font-medium text-slate-700">
+            Nama <span className="text-red-500">*</span>
+          </label>
+          <input
+            id="comment-name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            placeholder="Nama Anda"
+            disabled={status === "loading"}
+          />
         </div>
-      )}
-      {message && status !== "success" && (
-        <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50/50 p-3 text-sm text-red-700" role="alert">
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
-          {message}
+        <div>
+          <label htmlFor="comment-email" className="block text-sm font-medium text-slate-700">
+            Email <span className="text-red-500">*</span>
+          </label>
+          <input
+            id="comment-email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            placeholder="email@contoh.com"
+            disabled={status === "loading"}
+          />
         </div>
-      )}
-      <button
-        type="submit"
-        disabled={status === "loading"}
-        className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-700 disabled:opacity-60"
-      >
-        {status === "loading" ? "Mengirim..." : "Kirim komentar"}
-      </button>
-    </form>
+        <div>
+          <label htmlFor="comment-content" className="block text-sm font-medium text-slate-700">
+            Komentar <span className="text-red-500">*</span>
+          </label>
+          <textarea
+            id="comment-content"
+            required
+            rows={4}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            placeholder="Tulis komentar Anda..."
+            disabled={status === "loading"}
+          />
+        </div>
+        {RECAPTCHA_SITE_KEY && (
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium text-slate-700">Verifikasi</span>
+            <RecaptchaWidget siteKey={RECAPTCHA_SITE_KEY} widgetIdRef={recaptchaWidgetIdRef} />
+          </div>
+        )}
+        {message && status !== "success" && (
+          <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50/50 p-3 text-sm text-red-700" role="alert">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            {message}
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={status === "loading"}
+          className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-700 disabled:opacity-60"
+        >
+          {status === "loading" ? "Mengirim..." : "Kirim komentar"}
+        </button>
+      </form>
     </div>
   );
 }

@@ -59,6 +59,20 @@ export const campus = {
     period: "Pendaftaran dibuka — kunjungi website resmi untuk info terbaru.",
   },
 
+  // Keunggulan (Why Choose Us)
+  features: {
+    title: "Kenapa Pilih SAINTEK?",
+    subtitle: "Kampus teknologi dengan kurikulum berbasis industri dan nilai-nilai Islam",
+    items: [
+      { icon: "Code", title: "Kurikulum Berbasis Industri", desc: "Materi pembelajaran disusun bersama praktisi IT dan perusahaan teknologi terkemuka.", gradient: "from-teal-500 to-teal-600" },
+      { icon: "Briefcase", title: "Dosen Praktisi & Akademisi", desc: "Belajar langsung dari profesional yang berpengalaman di industri teknologi.", gradient: "from-cyan-500 to-cyan-600" },
+      { icon: "Cpu", title: "Lab & Fasilitas Modern", desc: "Laboratorium komputer dengan peralatan terkini dan akses internet cepat.", gradient: "from-teal-500 to-cyan-500" },
+      { icon: "Handshake", title: "Kerja Sama Perusahaan", desc: "Mitra dengan berbagai perusahaan IT untuk magang dan penempatan kerja.", gradient: "from-cyan-500 to-teal-500" },
+      { icon: "Award", title: "Program Sertifikasi", desc: "Pelatihan dan sertifikasi profesional untuk meningkatkan daya saing.", gradient: "from-teal-600 to-teal-500" },
+      { icon: "Globe", title: "Integrasi Nilai Islam", desc: "Pendidikan teknologi dengan landasan akhlak dan nilai-nilai Islami.", gradient: "from-cyan-600 to-cyan-500" },
+    ],
+  },
+
   // Kontak & lokasi (sumber: saintekmu.ac.id)
   contact: {
     title: "Kontak & Lokasi",
@@ -68,6 +82,7 @@ export const campus = {
     email: "info@saintekmu.ac.id",
     hours: "Senin – Jumat: 08.00 – 16.00 WIB",
     mapUrl: "https://maps.google.com/?q=Jl.+Raya+Kelapa+Dua+Wetan+No.17+Ciracas+Jakarta+Timur",
+    whatsappNumber: "628123456789",
     social: [
       { name: "Facebook", url: "#", icon: "facebook" },
       { name: "Instagram", url: "#", icon: "instagram" },

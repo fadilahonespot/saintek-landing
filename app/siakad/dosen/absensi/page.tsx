@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getJadwalDosen, getAbsensiList, submitAbsensi } from '../../lib/api';
+import { getDosenByNidn, getJadwalDosen, getAbsensiList, submitAbsensi, getTahunAkademikAktif } from '../../lib/api';
 import { ClipboardCheck, Save, Loader2, Calendar } from 'lucide-react';
 import { showToast } from '../../components/Toast';
 
@@ -11,8 +11,24 @@ export default function DosenAbsensiPage() {
   const { user, token } = useAuth();
   const searchParams = useSearchParams();
   const [dosen, setDosen] = useState<any>(null);
-  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '2025/2026');
-  const [semester, setSemester] = useState(() => searchParams.get('semester') || 'ganjil');
+
+  // Generate daftar tahun akademik otomatis (5 tahun ke belakang)
+  const availableYears = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const activeStart = currentMonth >= 8 ? currentYear : currentYear - 1;
+
+    const years = [];
+    for (let i = 0; i >= -5; i--) {
+      const start = activeStart + i;
+      years.push(`${start}/${start + 1}`);
+    }
+    return years;
+  }, []);
+
+  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '');
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || '');
   const [jadwalList, setJadwalList] = useState<any[]>([]);
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
   const [tanggal, setTanggal] = useState(() => {
@@ -21,6 +37,7 @@ export default function DosenAbsensiPage() {
     const d = new Date();
     return d.toISOString().slice(0, 10);
   });
+  const [activeConfig, setActiveConfig] = useState<{ tahunAkademik: string; semester: string } | null>(null);
   const [data, setData] = useState<{ jadwal: any; rows: Array<{ mahasiswa: any; status: string | null }> } | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,6 +47,18 @@ export default function DosenAbsensiPage() {
     if (!token || !user?.username) return;
     getDosenByNidn(user.username, token).then(setDosen);
   }, [token, user?.username]);
+
+  // Load active academic config
+  useEffect(() => {
+    if (!token) return;
+    getTahunAkademikAktif(token).then((res) => {
+      if (res.data) {
+        setActiveConfig(res.data);
+        if (!tahunAkademik) setTahunAkademik(res.data.tahunAkademik);
+        if (!semester) setSemester(res.data.semester);
+      }
+    });
+  }, [token]);
 
   const loadJadwal = useCallback(async () => {
     if (!dosen || !token) return;
@@ -121,11 +150,14 @@ export default function DosenAbsensiPage() {
           <select
             value={tahunAkademik}
             onChange={(e) => setTahunAkademik(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 bg-white"
           >
-            <option value="2024/2025">2024/2025</option>
-            <option value="2025/2026">2025/2026</option>
-            <option value="2026/2027">2026/2027</option>
+            {!tahunAkademik && <option value="">Memuat...</option>}
+            {availableYears.map(year => (
+              <option key={year} value={year}>
+                {year} {activeConfig?.tahunAkademik === year ? '(Aktif)' : ''}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -133,10 +165,10 @@ export default function DosenAbsensiPage() {
           <select
             value={semester}
             onChange={(e) => setSemester(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500 bg-white"
           >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
+            <option value="ganjil">Ganjil {activeConfig?.semester === 'ganjil' ? '(Aktif)' : ''}</option>
+            <option value="genap">Genap {activeConfig?.semester === 'genap' ? '(Aktif)' : ''}</option>
           </select>
         </div>
         <div>

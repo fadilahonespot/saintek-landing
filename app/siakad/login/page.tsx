@@ -22,30 +22,20 @@ export default function LoginPage() {
     setLoading(true);
 
     const result = await login(identifier, password);
-    
+
     if (result.success) {
-      const roleName = result.user?.role?.name?.toLowerCase();
-      let isDosen = roleName === 'dosen';
-      if (!isDosen && result.user?.username && result.token) {
-        try {
-          const dosen = await getDosenByNidn(result.user.username, result.token);
-          if (dosen) isDosen = true;
-        } catch {
-          // ignore
-        }
-      }
-      if (isDosen) {
-        if (typeof window !== 'undefined') window.localStorage.setItem('siakad_role', 'dosen');
+      // Ambil role yang baru saja disimpan oleh AuthContext
+      const role = localStorage.getItem('siakad_role');
+
+      if (role === 'dosen') {
         router.push('/siakad/dosen/dashboard');
       } else {
-        if (typeof window !== 'undefined') window.localStorage.setItem('siakad_role', 'mahasiswa');
         router.push('/siakad/dashboard');
       }
     } else {
       setError(result.error || 'Login gagal');
+      setLoading(false);
     }
-    
-    setLoading(false);
   };
 
   return (

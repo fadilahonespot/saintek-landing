@@ -6,7 +6,7 @@ type Props = { campus: CampusLandingData; pages?: StrapiPage[] };
 
 export function CampusFooter({ campus, pages = [] }: Props) {
   return (
-    <footer className="relative border-t border-slate-200 bg-slate-800 py-12 text-slate-300 overflow-hidden">
+    <footer className="relative border-t border-slate-200 bg-slate-800 py-12 text-slate-300 overflow-hidden print:hidden">
       <div
         aria-hidden
         className="absolute inset-0 bg-cover bg-center opacity-20"

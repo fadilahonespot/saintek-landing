@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getTahunAkademikAktif } from '../lib/api';
+import { getMahasiswaByUser, getTahunAkademikAktif, getDeadlineNilaiConfig } from '../lib/api';
 import { Calendar, Clock, MapPin, Users, BookOpen, ChevronLeft, ChevronRight, Folder, CalendarPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useJadwal } from '../hooks/useJadwal';
 import { SkeletonList } from '../components/SkeletonLoader';
-import { formatTime, getActiveTahunSemester, getPeriodeSemester } from '../utils/format';
+import { formatTime } from '../utils/format';
 import type { Jadwal } from '../types';
 
 function buildMateriAjarUrl(jadwal: Jadwal): string {
@@ -41,9 +41,9 @@ function buildGoogleCalendarUrl(jadwal: Jadwal, date: Date): string {
 export default function JadwalPage() {
   const { token } = useAuth();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
-  const active = getActiveTahunSemester();
-  const [tahunAkademik, setTahunAkademik] = useState<string>(active.tahunAkademik);
-  const [semester, setSemester] = useState<string>(active.semester);
+  const [tahunAkademik, setTahunAkademik] = useState<string>('');
+  const [semester, setSemester] = useState<string>('');
+  const [semesterInfo, setSemesterInfo] = useState<{ periodeMulai: string, periodeAkhir: string } | null>(null);
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
   const [selectedDate, setSelectedDate] = useState(new Date());
 
@@ -60,7 +60,7 @@ export default function JadwalPage() {
       try {
         const [mhs, configRes] = await Promise.all([
           getMahasiswaByUser(token),
-          getTahunAkademikAktif(token).catch(() => ({ data: { tahunAkademik: active.tahunAkademik, semester: active.semester } })),
+          getTahunAkademikAktif(token).catch(() => ({ data: { tahunAkademik: '', semester: '' } })),
         ]);
         if (mhs) {
           setMahasiswaId(mhs.id);
@@ -69,7 +69,17 @@ export default function JadwalPage() {
         const ta = configRes?.data?.tahunAkademik;
         const sem = configRes?.data?.semester;
         if (ta) setTahunAkademik(ta);
-        if (sem) setSemester(sem);
+        if (sem) {
+          setSemester(sem);
+          getDeadlineNilaiConfig(token, ta, sem).then((infoRes) => {
+            if (infoRes.data) {
+              setSemesterInfo({
+                periodeMulai: infoRes.data.periodeMulai,
+                periodeAkhir: infoRes.data.periodeAkhir
+              });
+            }
+          });
+        }
       } catch (error) {
         // Error handled by hook
       }
@@ -166,38 +176,34 @@ export default function JadwalPage() {
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Jadwal Kuliah</h1>
           <p className="text-slate-600 mt-2">Lihat jadwal perkuliahan Anda</p>
-          {(() => {
-            const periode = getPeriodeSemester(tahunAkademik, semester);
-            return periode ? (
-              <p className="text-sm text-slate-500 mt-1">
-                {tahunAkademik} • Semester {semester === 'ganjil' ? 'Ganjil' : 'Genap'} — Periode: {periode.periodeMulai} s.d. {periode.periodeAkhir}
-              </p>
-            ) : null;
-          })()}
+          {tahunAkademik && semester && (
+            <p className="text-sm text-slate-500 mt-1">
+              {tahunAkademik} • Semester {semester === 'ganjil' ? 'Ganjil' : 'Genap'}
+              {semesterInfo && ` — Periode: ${semesterInfo.periodeMulai} s.d. ${semesterInfo.periodeAkhir}`}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-300 p-1">
-            <button
-              onClick={() => setViewMode('weekly')}
-              className={`px-4 py-2 rounded text-sm font-medium transition-colors ${
-                viewMode === 'weekly'
-                  ? 'bg-teal-500 text-white'
-                  : 'text-slate-700 hover:bg-slate-50'
+          <button
+            onClick={() => setViewMode('weekly')}
+            className={`px-4 py-2 rounded text-sm font-medium transition-colors ${viewMode === 'weekly'
+              ? 'bg-teal-500 text-white'
+              : 'text-slate-700 hover:bg-slate-50'
               }`}
-            >
-              Mingguan
-            </button>
-            <button
-              onClick={() => setViewMode('daily')}
-              className={`px-4 py-2 rounded text-sm font-medium transition-colors ${
-                viewMode === 'daily'
-                  ? 'bg-teal-500 text-white'
-                  : 'text-slate-700 hover:bg-slate-50'
+          >
+            Mingguan
+          </button>
+          <button
+            onClick={() => setViewMode('daily')}
+            className={`px-4 py-2 rounded text-sm font-medium transition-colors ${viewMode === 'daily'
+              ? 'bg-teal-500 text-white'
+              : 'text-slate-700 hover:bg-slate-50'
               }`}
-            >
-              Harian
-            </button>
-          </div>
+          >
+            Harian
+          </button>
         </div>
+      </div>
 
       {jadwalList.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">

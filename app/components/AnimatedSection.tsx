@@ -7,9 +7,16 @@ type Props = {
   className?: string;
   /** Jarak dari viewport (px) saat mulai animasi. Default 80 */
   rootMargin?: string;
+  /** Delay animasi dalam ms */
+  delay?: number;
 };
 
-export function AnimatedSection({ children, className = "", rootMargin = "0px 0px -80px 0px" }: Props) {
+export function AnimatedSection({
+  children,
+  className = "",
+  rootMargin = "0px 0px -80px 0px",
+  delay = 0
+}: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
 
@@ -21,14 +28,18 @@ export function AnimatedSection({ children, className = "", rootMargin = "0px 0p
       ([entry]) => {
         if (entry?.isIntersecting) setVisible(true);
       },
-      { rootMargin, threshold: 0.05 }
+      { rootMargin, threshold: 0.1 }
     );
     io.observe(el);
     return () => io.disconnect();
   }, [rootMargin]);
 
   return (
-    <div ref={ref} className={`section-reveal ${visible ? "is-visible" : ""} ${className}`.trim()}>
+    <div
+      ref={ref}
+      className={`section-reveal ${visible ? "is-visible" : ""} ${className}`.trim()}
+      style={{ transitionDelay: `${delay}ms` }}
+    >
       {children}
     </div>
   );

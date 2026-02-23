@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Calendar, ArrowRight, ChevronLeft, ChevronRight, Tags } from "lucide-react";
-import { getArticlesPaginated, getCategories, excerpt, resolveStrapiMediaUrl } from "@/lib/strapi";
+import { Calendar, ArrowRight, ChevronLeft, ChevronRight, Tags, User } from "lucide-react";
+import { getArticlesPaginated, getCategories, excerpt, resolveStrapiMediaUrl, hydrateArticleAuthor } from "@/lib/strapi";
 
 const PAGE_SIZE = 9;
 
@@ -19,10 +19,12 @@ export default async function BlogList({ searchParams }: Props) {
   const { page: pageParam, category: categoryParam } = await searchParams;
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const categorySlug = categoryParam?.trim() || undefined;
-  const [categories, { articles, pagination }] = await Promise.all([
+  const [categories, { articles: rawArticles, pagination }] = await Promise.all([
     getCategories(),
     getArticlesPaginated(page, PAGE_SIZE, categorySlug),
   ]);
+
+  const articles = await Promise.all(rawArticles.map(a => hydrateArticleAuthor(a)));
   const { page: currentPage, pageCount, total } = pagination;
 
   return (
@@ -59,11 +61,10 @@ export default async function BlogList({ searchParams }: Props) {
             <li>
               <Link
                 href={buildBlogUrl({})}
-                className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 focus-visible:outline-offset-2 ${
-                  !categorySlug
-                    ? "bg-teal-600 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
+                className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 focus-visible:outline-offset-2 ${!categorySlug
+                  ? "bg-teal-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
               >
                 Semua
               </Link>
@@ -75,9 +76,8 @@ export default async function BlogList({ searchParams }: Props) {
                 <li key={c.documentId}>
                   <Link
                     href={buildBlogUrl({ category: slug })}
-                    className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 focus-visible:outline-offset-2 ${
-                      isActive ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
+                    className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 focus-visible:outline-offset-2 ${isActive ? "bg-teal-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
                   >
                     {c.name ?? c.slug ?? "Kategori"}
                   </Link>
@@ -124,19 +124,29 @@ export default async function BlogList({ searchParams }: Props) {
                           {typeof article.excerpt === "string" ? article.excerpt : excerpt(article.content, 150)}
                         </p>
                       ) : null}
-                      {article.publishedAt && (
-                        <time
-                          dateTime={article.publishedAt}
-                          className="mt-3 flex items-center gap-1 text-xs text-slate-400"
-                        >
-                          <Calendar className="h-3.5 w-3.5 shrink-0" />
-                          {new Date(article.publishedAt).toLocaleDateString("id-ID", {
-                            day: "numeric",
-                            month: "long",
-                            year: "numeric",
-                          })}
-                        </time>
-                      )}
+                      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                        {article.publishedAt && (
+                          <time
+                            dateTime={article.publishedAt}
+                            className="flex items-center gap-1 text-xs text-slate-400"
+                          >
+                            <Calendar className="h-3.5 w-3.5 shrink-0" />
+                            {new Date(article.publishedAt).toLocaleDateString("id-ID", {
+                              day: "numeric",
+                              month: "long",
+                              year: "numeric",
+                            })}
+                          </time>
+                        )}
+                        {(article.authorData?.name || article.author) && (
+                          <span className="flex items-center gap-1 text-xs text-slate-400">
+                            <User className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate max-w-[120px]">
+                              {article.authorData?.name || article.author}
+                            </span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </Link>
                 </li>

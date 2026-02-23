@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getMateriAjarJadwal, getMateriAjarList, createMateriAjar, updateMateriAjar, uploadFile, getMateriAjarStats } from '../../lib/api';
+import { getDosenByNidn, getMateriAjarJadwal, getMateriAjarList, createMateriAjar, updateMateriAjar, uploadFile, getMateriAjarStats, getTahunAkademikAktif } from '../../lib/api';
 import { FileText, Plus, Loader2, ExternalLink, Star, MessageCircle, Pencil, Eye, EyeOff } from 'lucide-react';
 import { showToast } from '../../components/Toast';
 import MateriAjarRatingModal from '../../components/MateriAjarRatingModal';
@@ -16,8 +16,25 @@ export default function DosenMateriAjarPage() {
   const { user, token } = useAuth();
   const searchParams = useSearchParams();
   const [dosen, setDosen] = useState<any>(null);
-  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '2025/2026');
-  const [semester, setSemester] = useState(() => searchParams.get('semester') || 'ganjil');
+
+  // Generate daftar tahun akademik otomatis (5 tahun ke belakang)
+  const availableYears = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const activeStart = currentMonth >= 8 ? currentYear : currentYear - 1;
+
+    const years = [];
+    for (let i = 0; i >= -5; i--) {
+      const start = activeStart + i;
+      years.push(`${start}/${start + 1}`);
+    }
+    return years;
+  }, []);
+
+  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '');
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || '');
+  const [activeConfig, setActiveConfig] = useState<{ tahunAkademik: string; semester: string } | null>(null);
   const [jadwalList, setJadwalList] = useState<any[]>([]);
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
   const [list, setList] = useState<any[]>([]);
@@ -91,6 +108,18 @@ export default function DosenMateriAjarPage() {
     });
     return () => { cancelled = true; };
   }, [token, user?.username]);
+
+  // Load active academic config
+  useEffect(() => {
+    if (!token) return;
+    getTahunAkademikAktif(token).then((res) => {
+      if (res.data) {
+        setActiveConfig(res.data);
+        if (!tahunAkademik) setTahunAkademik(res.data.tahunAkademik);
+        if (!semester) setSemester(res.data.semester);
+      }
+    });
+  }, [token]);
 
   const dosenIdRef = useRef<number | null>(null);
   useEffect(() => {
@@ -337,9 +366,12 @@ export default function DosenMateriAjarPage() {
             }}
             className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
           >
-            <option value="2024/2025">2024/2025</option>
-            <option value="2025/2026">2025/2026</option>
-            <option value="2026/2027">2026/2027</option>
+            {!tahunAkademik && <option value="">Memuat...</option>}
+            {availableYears.map(year => (
+              <option key={year} value={year}>
+                {year} {activeConfig?.tahunAkademik === year ? '(Aktif)' : ''}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -359,8 +391,8 @@ export default function DosenMateriAjarPage() {
             }}
             className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
           >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
+            <option value="ganjil">Ganjil {activeConfig?.semester === 'ganjil' ? '(Aktif)' : ''}</option>
+            <option value="genap">Genap {activeConfig?.semester === 'genap' ? '(Aktif)' : ''}</option>
           </select>
         </div>
         <div>
