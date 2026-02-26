@@ -46,36 +46,40 @@ export default function DosenMahasiswaPerMatakuliahPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Mahasiswa per Matakuliah</h1>
-        <p className="text-slate-600 mt-2">
-          Daftar mahasiswa yang mengambil matakuliah yang Anda ampu (dari KRS yang disetujui)
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-4 mb-6">
+      <div className="mb-10 text-center md:text-left flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Tahun Akademik</label>
-          <select
-            value={tahunAkademik}
-            onChange={(e) => setTahunAkademik(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="2024/2025">2024/2025</option>
-            <option value="2025/2026">2025/2026</option>
-            <option value="2026/2027">2026/2027</option>
-          </select>
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
+            Mahasiswa <span className="text-teal-600">per Matakuliah</span>
+          </h1>
+          <p className="text-lg text-slate-600 max-w-2xl">
+            Daftar mahasiswa yang mengambil matakuliah yang Anda ampu berdasarkan KRS yang telah disetujui.
+          </p>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Semester</label>
-          <select
-            value={semester}
-            onChange={(e) => setSemester(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
-          </select>
+
+        <div className="flex flex-wrap items-center justify-center md:justify-end gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm shrink-0">
+          <div>
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 px-1">Tahun Akademik</label>
+            <select
+              value={tahunAkademik}
+              onChange={(e) => setTahunAkademik(e.target.value)}
+              className="px-4 py-2.5 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all cursor-pointer min-w-[140px] appearance-none"
+            >
+              <option value="2024/2025">2024/2025</option>
+              <option value="2025/2026">2025/2026</option>
+              <option value="2026/2027">2026/2027</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 px-1">Semester</label>
+            <select
+              value={semester}
+              onChange={(e) => setSemester(e.target.value)}
+              className="px-4 py-2.5 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 font-medium focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all cursor-pointer min-w-[120px] appearance-none"
+            >
+              <option value="ganjil">Ganjil</option>
+              <option value="genap">Genap</option>
+            </select>
+          </div>
         </div>
       </div>
 

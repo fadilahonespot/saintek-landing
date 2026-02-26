@@ -4,7 +4,7 @@ import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 import { changePassword } from '../lib/api';
-import { KeyRound, Lock, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { KeyRound, Lock, AlertCircle, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../components/Toast';
 
@@ -56,12 +56,15 @@ export default function GantiPasswordPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <Link href="/siakad/profile" className="text-teal-600 hover:text-teal-700 text-sm font-medium mb-4 inline-block">
-          ← Kembali ke Profil
+      <div className="mb-10">
+        <Link href="/siakad/profile" className="flex items-center gap-2 text-teal-600 hover:text-teal-700 text-sm font-bold mb-6 transition-colors group w-fit">
+          <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
+          Kembali ke Profil
         </Link>
-        <h1 className="text-3xl font-bold text-slate-900">Ganti Password</h1>
-        <p className="text-slate-600 mt-2">Ubah password akun portal Anda</p>
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Keamanan <span className="text-teal-600">Akun</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">Perbarui kata sandi Anda secara berkala untuk menjaga keamanan</p>
       </div>
 
       <div className="max-w-md bg-white rounded-xl border border-slate-200 p-6 shadow-sm">

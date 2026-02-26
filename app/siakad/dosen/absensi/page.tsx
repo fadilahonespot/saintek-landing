@@ -4,21 +4,37 @@ import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDosenByNidn, getJadwalDosen, getAbsensiList, submitAbsensi, getTahunAkademikAktif } from '../../lib/api';
-import { ClipboardCheck, Save, Loader2, Calendar } from 'lucide-react';
+import { ClipboardCheck, Save, Loader2, Calendar, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { showToast } from '../../components/Toast';
+
+// Map Strapi 'hari' enum value → JS Date.getDay() (0=Sun,1=Mon,...,6=Sat)
+const HARI_TO_DAY: Record<string, number> = {
+  senin: 1,
+  selasa: 2,
+  rabu: 3,
+  kamis: 4,
+  jumat: 5,
+  sabtu: 6,
+};
+
+function getHariName(hari: string) {
+  const map: Record<string, string> = {
+    senin: 'Senin', selasa: 'Selasa', rabu: 'Rabu',
+    kamis: 'Kamis', jumat: 'Jumat', sabtu: 'Sabtu',
+  };
+  return map[hari] ?? hari;
+}
 
 export default function DosenAbsensiPage() {
   const { user, token } = useAuth();
   const searchParams = useSearchParams();
   const [dosen, setDosen] = useState<any>(null);
 
-  // Generate daftar tahun akademik otomatis (5 tahun ke belakang)
   const availableYears = useMemo(() => {
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth();
     const activeStart = currentMonth >= 8 ? currentYear : currentYear - 1;
-
     const years = [];
     for (let i = 0; i >= -5; i--) {
       const start = activeStart + i;
@@ -43,12 +59,56 @@ export default function DosenAbsensiPage() {
   const [saving, setSaving] = useState(false);
   const [statusEdits, setStatusEdits] = useState<Record<number, string>>({});
 
+  // Selected jadwal object (to get 'hari')
+  const selectedJadwal = useMemo(
+    () => jadwalList.find((j: any) => String(j.id) === selectedJadwalId) ?? null,
+    [jadwalList, selectedJadwalId]
+  );
+
+  // Today string YYYY-MM-DD (local time)
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    return d.toISOString().slice(0, 10);
+  }, []);
+
+  // Validation: is the selected date valid for this jadwal?
+  const validationError = useMemo(() => {
+    if (!selectedJadwal || !tanggal) return null;
+
+    // Cannot pick a future date
+    if (tanggal > todayStr) {
+      return 'Tidak dapat mengisi absensi untuk tanggal yang akan datang.';
+    }
+
+    // The selected date's day of week must match the jadwal's 'hari'
+    // Use local date parse: split YYYY-MM-DD to avoid timezone offset
+    const [y, m, d] = tanggal.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    const dayOfWeek = dateObj.getDay(); // 0=Sun, 1=Mon, ...
+    const jadwalDay = HARI_TO_DAY[selectedJadwal.hari];
+
+    if (dayOfWeek !== jadwalDay) {
+      return `Kuliah ini dijadwalkan hari ${getHariName(selectedJadwal.hari)}. Tanggal yang dipilih bukan hari ${getHariName(selectedJadwal.hari)}.`;
+    }
+
+    return null;
+  }, [selectedJadwal, tanggal, todayStr]);
+
+  // Is absensi already submitted for this date? (all rows have a non-null status)
+  const isAlreadyAbsen = useMemo(() => {
+    if (!data || data.rows.length === 0) return false;
+    return data.rows.every((row) => row.status !== null);
+  }, [data]);
+
+  // Read-only if date is NOT today, OR if absensi already submitted
+  const isPastDate = tanggal < todayStr;
+  const isReadOnly = isPastDate || isAlreadyAbsen;
+
   useEffect(() => {
     if (!token || !user?.username) return;
     getDosenByNidn(user.username, token).then(setDosen);
   }, [token, user?.username]);
 
-  // Load active academic config
   useEffect(() => {
     if (!token) return;
     getTahunAkademikAktif(token).then((res) => {
@@ -78,7 +138,7 @@ export default function DosenAbsensiPage() {
   }, [loadJadwal]);
 
   const loadAbsensi = useCallback(async () => {
-    if (!dosen || !token || !selectedJadwalId || !tanggal) {
+    if (!dosen || !token || !selectedJadwalId || !tanggal || validationError) {
       setData(null);
       return;
     }
@@ -93,7 +153,7 @@ export default function DosenAbsensiPage() {
     } finally {
       setLoading(false);
     }
-  }, [dosen, token, selectedJadwalId, tanggal]);
+  }, [dosen, token, selectedJadwalId, tanggal, validationError]);
 
   useEffect(() => {
     if (selectedJadwalId && tanggal) loadAbsensi();
@@ -101,11 +161,20 @@ export default function DosenAbsensiPage() {
   }, [selectedJadwalId, tanggal, loadAbsensi]);
 
   const setStatus = (mahasiswaId: number, status: string) => {
+    if (isReadOnly) return; // Lock if past date or already submitted
     setStatusEdits((prev) => ({ ...prev, [mahasiswaId]: status }));
   };
 
   const handleSave = async () => {
     if (!dosen || !token || !data) return;
+    if (isReadOnly) {
+      showToast(isAlreadyAbsen ? 'Absensi untuk tanggal ini sudah tersimpan.' : 'Tidak dapat mengisi absensi untuk tanggal yang sudah lewat.', 'error');
+      return;
+    }
+    if (validationError) {
+      showToast(validationError, 'error');
+      return;
+    }
     const items = data.rows.map((row) => {
       const mhsId = row.mahasiswa?.id ?? row.mahasiswa;
       const status = statusEdits[mhsId] ?? row.status ?? 'hadir';
@@ -137,10 +206,12 @@ export default function DosenAbsensiPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Absensi Perkuliahan</h1>
-        <p className="text-slate-600 mt-2">
-          Tandai hadir/izin/alfa per pertemuan per kelas. Pilih jadwal dan tanggal pertemuan.
+      <div className="mb-10">
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Absensi <span className="text-teal-600">Mahasiswa</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">
+          Kelola kehadiran mahasiswa per pertemuan perkuliahan Anda
         </p>
       </div>
 
@@ -181,7 +252,7 @@ export default function DosenAbsensiPage() {
             <option value="">Pilih kelas</option>
             {jadwalList.map((j: any) => (
               <option key={j.id} value={j.id}>
-                {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
+                {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}{j.hari ? ` — ${getHariName(j.hari)}` : ''}
               </option>
             ))}
           </select>
@@ -193,17 +264,34 @@ export default function DosenAbsensiPage() {
             <input
               type="date"
               value={tanggal}
+              max={todayStr}
               onChange={(e) => setTanggal(e.target.value)}
               className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
             />
           </div>
+          {selectedJadwal?.hari && (
+            <p className="text-xs text-slate-500 mt-1">
+              Jadwal hari: <strong>{getHariName(selectedJadwal.hari)}</strong>
+            </p>
+          )}
         </div>
       </div>
+
+      {/* Validation warning */}
+      {validationError && (
+        <div className="mb-4 flex items-start gap-3 px-4 py-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+          <span>{validationError}</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center py-12">
           <div className="w-10 h-10 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
         </div>
+      ) : validationError ? (
+        // Show nothing if validation fails
+        null
       ) : !data ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">
           <ClipboardCheck className="h-12 w-12 text-slate-300 mx-auto mb-4" />
@@ -219,19 +307,46 @@ export default function DosenAbsensiPage() {
             <div>
               <h2 className="font-semibold text-slate-900">{data.jadwal?.matakuliah?.nama ?? data.jadwal?.displayName}</h2>
               <p className="text-sm text-slate-600">
-                {data.jadwal?.tanggal} — Pertemuan
+                {data.jadwal?.tanggal} — {selectedJadwal ? getHariName(selectedJadwal.hari) : ''}
+                {selectedJadwal?.jamMulai && ` • ${selectedJadwal.jamMulai}–${selectedJadwal.jamSelesai}`}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-teal-500 text-white rounded-lg font-medium hover:bg-teal-600 disabled:opacity-50"
-            >
-              {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
-              Simpan Absensi
-            </button>
+
+            {isReadOnly ? (
+              /* Read-only badge */
+              <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border ${isAlreadyAbsen
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-slate-100 border-slate-300 text-slate-600'
+                }`}>
+                <CheckCircle2 className="h-5 w-5" />
+                {isAlreadyAbsen ? 'Absensi sudah tersimpan' : 'Absensi tidak dapat diubah'}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-teal-500 text-white rounded-lg font-medium hover:bg-teal-600 disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}
+                Simpan Absensi
+              </button>
+            )}
           </div>
+
+          {/* Read-only notice */}
+          {isReadOnly && (
+            <div className={`px-4 py-2 border-b text-xs flex items-center gap-2 ${isAlreadyAbsen
+              ? 'bg-emerald-50 border-emerald-100 text-emerald-700'
+              : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}>
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {isAlreadyAbsen
+                ? 'Absensi pada tanggal ini sudah diisi. Data hanya untuk ditampilkan.'
+                : 'Absensi hanya dapat diisi pada hari itu berlangsung. Tanggal ini sudah lewat.'}
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -239,34 +354,52 @@ export default function DosenAbsensiPage() {
                   <th className="py-3 px-4">No</th>
                   <th className="py-3 px-4">NIM</th>
                   <th className="py-3 px-4">Nama</th>
-                  <th className="py-3 px-4 w-40">Status</th>
+                  <th className="py-3 px-4 w-44">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {data.rows.map((row, idx) => {
                   const mhsId = row.mahasiswa?.id ?? row.mahasiswa;
                   const current = statusEdits[mhsId] ?? row.status ?? 'hadir';
+                  const statusColor =
+                    current === 'hadir' ? 'text-emerald-700 bg-emerald-50 border-emerald-200' :
+                      current === 'izin' ? 'text-amber-700 bg-amber-50 border-amber-200' :
+                        'text-red-700 bg-red-50 border-red-200';
                   return (
-                    <tr key={mhsId} className="border-t border-slate-100 hover:bg-slate-50/50">
+                    <tr key={mhsId} className={`border-t border-slate-100 ${isReadOnly ? '' : 'hover:bg-slate-50/50'}`}>
                       <td className="py-2 px-4 text-slate-500">{idx + 1}</td>
                       <td className="py-2 px-4 font-medium">{row.mahasiswa?.nim ?? '-'}</td>
                       <td className="py-2 px-4">{row.mahasiswa?.nama ?? '-'}</td>
                       <td className="py-2 px-4">
-                        <select
-                          value={current}
-                          onChange={(e) => setStatus(mhsId, e.target.value)}
-                          className="w-full px-2 py-1 border border-slate-300 rounded text-sm"
-                        >
-                          <option value="hadir">Hadir</option>
-                          <option value="izin">Izin</option>
-                          <option value="alfa">Alfa</option>
-                        </select>
+                        {isReadOnly ? (
+                          /* Read-only badge when locked */
+                          <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium border ${statusColor}`}>
+                            {current === 'hadir' ? 'Hadir' : current === 'izin' ? 'Izin' : 'Alfa'}
+                          </span>
+                        ) : (
+                          <select
+                            value={current}
+                            onChange={(e) => setStatus(mhsId, e.target.value)}
+                            className={`w-full px-2 py-1 border rounded text-sm ${statusColor}`}
+                          >
+                            <option value="hadir">Hadir</option>
+                            <option value="izin">Izin</option>
+                            <option value="alfa">Alfa</option>
+                          </select>
+                        )}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="p-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
+            {isAlreadyAbsen
+              ? '✓ Absensi sudah tersimpan. Jika perlu koreksi, hubungi administrator.'
+              : isPastDate
+                ? 'ℹ Absensi hanya dapat diisi pada hari perkuliahan berlangsung (hari ini).'
+                : 'Pastikan semua mahasiswa sudah ditandai sebelum menyimpan.'}
           </div>
         </div>
       )}

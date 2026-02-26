@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getMahasiswaByUser, getTranskrip, getIPK, getIPS } from '../lib/api';
-import { FileText, Award, GraduationCap, TrendingUp, Info } from 'lucide-react';
+import { FileText, Award, GraduationCap, TrendingUp, Info, MessageSquareQuote } from 'lucide-react';
 import { showToast } from '../components/Toast';
 import { SkeletonTable } from '../components/SkeletonLoader';
 import type { Nilai } from '../types';
@@ -122,9 +122,11 @@ export default function NilaiPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Nilai & Transkrip</h1>
-        <p className="text-slate-600 mt-2">Lihat nilai dan transkrip akademik Anda</p>
+      <div className="mb-10">
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Hasil <span className="text-teal-600">Studi</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">Lihat capaian akademik dan transkrip nilai Anda</p>
       </div>
 
       {/* IPK Card */}
@@ -241,80 +243,87 @@ export default function NilaiPage() {
                 Tidak ada nilai untuk filter yang dipilih. Coba ubah tahun akademik atau semester.
               </div>
             ) : (
-            filteredGroups.map(([semester, semesterData]) => {
-              const nilaiList = semesterData.nilai;
-              // Hitung IPS untuk semester ini
-              let totalBobot = 0;
-              let totalSks = 0;
-              
-              nilaiList.forEach((nilai) => {
-                if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
-                  totalBobot += nilai.bobot * nilai.matakuliah.sks;
-                  totalSks += nilai.matakuliah.sks;
-                }
-              });
-              
-              const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : null;
-              
-              return (
-              <div key={semester} className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-semibold text-slate-900">{semester}</h3>
-                  {ips && (
-                    <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-50 to-cyan-50 rounded-lg border border-teal-200">
-                      <TrendingUp className="h-5 w-5 text-teal-600" />
-                      <div>
-                        <p className="text-xs text-slate-600">Indeks Prestasi Semester</p>
-                        <p className="text-lg font-bold text-teal-700">{ips}</p>
-                      </div>
+              filteredGroups.map(([semester, semesterData]) => {
+                const nilaiList = semesterData.nilai;
+                // Hitung IPS untuk semester ini
+                let totalBobot = 0;
+                let totalSks = 0;
+
+                nilaiList.forEach((nilai) => {
+                  if (nilai.bobot !== null && nilai.bobot !== undefined && nilai.matakuliah?.sks) {
+                    totalBobot += nilai.bobot * nilai.matakuliah.sks;
+                    totalSks += nilai.matakuliah.sks;
+                  }
+                });
+
+                const ips = totalSks > 0 ? (totalBobot / totalSks).toFixed(2) : null;
+
+                return (
+                  <div key={semester} className="p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-semibold text-slate-900">{semester}</h3>
+                      {ips && (
+                        <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-50 to-cyan-50 rounded-lg border border-teal-200">
+                          <TrendingUp className="h-5 w-5 text-teal-600" />
+                          <div>
+                            <p className="text-xs text-slate-600">Indeks Prestasi Semester</p>
+                            <p className="text-lg font-bold text-teal-700">{ips}</p>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-slate-50">
-                      <tr>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Kode</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Mata Kuliah</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">SKS</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Nilai Akhir</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Grade</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Bobot</th>
-                        <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {nilaiList.map((nilai, idx) => (
-                        <tr key={nilai.id ?? `kosong-${nilai.matakuliah?.id}-${nilai.tahunAkademik}-${nilai.semester}-${idx}`} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.kode || '-'}</td>
-                          <td className="px-4 py-3">
-                            <p className="font-medium text-slate-900">{nilai.matakuliah?.nama || '-'}</p>
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.sks || 0}</td>
-                          <td className="px-4 py-3 text-slate-700">{nilai.nilaiAkhir ?? '-'}</td>
-                          <td className="px-4 py-3">
-                            {(nilai.grade || nilai.statusNilai === 'kosong') && (
-                              <span className={`inline-flex px-2 py-1 rounded text-sm font-medium ${getGradeColor(nilai.grade || 'E')}`}>
-                                {formatGrade(nilai.grade || 'E')}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">{nilai.bobot ?? '-'}</td>
-                          <td className="px-4 py-3">
-                            <span className={`inline-flex px-2 py-1 rounded text-xs font-medium ${
-                              nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : nilai.statusNilai === 'kosong' ? 'bg-amber-100 text-amber-700' : 'bg-yellow-100 text-yellow-700'
-                            }`}>
-                              {nilai.statusNilai === 'final' ? 'Final' : nilai.statusNilai === 'kosong' ? 'Kosong' : 'Proses'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-              );
-            })
+                    <div className="overflow-x-auto">
+                      <table className="w-full">
+                        <thead className="bg-slate-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Kode</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Mata Kuliah</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">SKS</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Nilai Akhir</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Grade</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Bobot</th>
+                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {nilaiList.map((nilai, idx) => (
+                            <tr key={nilai.id ?? `kosong-${nilai.matakuliah?.id}-${nilai.tahunAkademik}-${nilai.semester}-${idx}`} className="hover:bg-slate-50">
+                              <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.kode || '-'}</td>
+                              <td className="px-4 py-3">
+                                <p className="font-medium text-slate-900">{nilai.matakuliah?.nama || '-'}</p>
+                                {nilai.keterangan && (
+                                  <div className="flex items-start gap-1.5 mt-1 bg-teal-50/50 p-2 rounded-lg border border-teal-100/50">
+                                    <MessageSquareQuote className="h-3.5 w-3.5 text-teal-600 mt-0.5 flex-shrink-0" />
+                                    <p className="text-xs text-teal-700 italic leading-relaxed">
+                                      &ldquo;{nilai.keterangan}&rdquo;
+                                    </p>
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.sks || 0}</td>
+                              <td className="px-4 py-3 text-slate-700">{nilai.nilaiAkhir ?? '-'}</td>
+                              <td className="px-4 py-3">
+                                {(nilai.grade || nilai.statusNilai === 'kosong') && (
+                                  <span className={`inline-flex px-2 py-1 rounded text-sm font-medium ${getGradeColor(nilai.grade || 'E')}`}>
+                                    {formatGrade(nilai.grade || 'E')}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-slate-700">{nilai.bobot ?? '-'}</td>
+                              <td className="px-4 py-3">
+                                <span className={`inline-flex px-2 py-1 rounded text-xs font-medium ${nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : nilai.statusNilai === 'kosong' ? 'bg-amber-100 text-amber-700' : 'bg-yellow-100 text-yellow-700'
+                                  }`}>
+                                  {nilai.statusNilai === 'final' ? 'Final' : nilai.statusNilai === 'kosong' ? 'Kosong' : 'Proses'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         )}

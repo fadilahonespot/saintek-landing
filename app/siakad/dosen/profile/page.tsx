@@ -58,22 +58,24 @@ export default function DosenProfilePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Profil Dosen</h1>
-          <p className="text-slate-600 mt-2">Informasi lengkap data dosen</p>
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+            Profil <span className="text-teal-600">Dosen</span>
+          </h1>
+          <p className="text-lg text-slate-500 font-medium mt-2">Informasi lengkap data akademik dan profesional Anda</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Link
             href="/siakad/dosen/profile/edit"
-            className="flex items-center gap-2 px-4 py-2 bg-teal-600 text-white font-medium rounded-lg hover:bg-teal-700 transition-colors"
+            className="flex items-center gap-2 px-6 py-2.5 bg-teal-600 text-white font-bold rounded-xl hover:bg-teal-700 transition-all shadow-md shadow-teal-600/20"
           >
             <Edit className="h-4 w-4" />
             Edit Profil
           </Link>
           <Link
             href="/siakad/ganti-password"
-            className="flex items-center gap-2 px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg hover:bg-slate-200"
+            className="flex items-center gap-2 px-6 py-2.5 bg-white text-slate-700 font-bold rounded-xl hover:bg-slate-50 transition-all border border-slate-200 shadow-sm"
           >
             <KeyRound className="h-4 w-4" />
             Ganti Password

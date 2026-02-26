@@ -37,32 +37,16 @@ export default function EditProfilePage() {
           setLoading(false);
           return;
         }
-        const storedUser = localStorage.getItem('siakad_user');
-        if (!storedUser) {
-          setLoading(false);
-          return;
-        }
-        const userData = JSON.parse(storedUser);
-        const res = await fetch(
-          `${STRAPI_URL}/api/siakad/mahasiswa/by-nim/${encodeURIComponent(userData.username)}`,
-          {
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-          }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          const m = data.data;
-          setMahasiswa(m);
-          setForm({
-            telepon: m?.telepon ?? '',
-            alamat: m?.alamat ?? '',
-            jenisKelamin: m?.jenisKelamin ?? 'L',
-            tempatLahir: m?.tempatLahir ?? '',
-            tanggalLahir: m?.tanggalLahir ? m.tanggalLahir.split('T')[0] : '',
-          });
-          if (m?.foto?.url) {
-            setFotoPreview(m.foto.url.startsWith('http') ? m.foto.url : `${STRAPI_URL}${m.foto.url}`);
-          }
+        setMahasiswa(mhs);
+        setForm({
+          telepon: mhs?.telepon ?? '',
+          alamat: mhs?.alamat ?? '',
+          jenisKelamin: mhs?.jenisKelamin ?? 'L',
+          tempatLahir: mhs?.tempatLahir ?? '',
+          tanggalLahir: mhs?.tanggalLahir ? mhs.tanggalLahir.split('T')[0] : '',
+        });
+        if (mhs?.foto?.url) {
+          setFotoPreview(mhs.foto.url.startsWith('http') ? mhs.foto.url : `${STRAPI_URL}${mhs.foto.url}`);
         }
       } catch (e: any) {
         showToast(e?.message || 'Gagal memuat profil', 'error');
@@ -133,13 +117,15 @@ export default function EditProfilePage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <Link href="/siakad/profile" className="inline-flex items-center gap-2 text-teal-600 hover:text-teal-700 text-sm font-medium mb-4">
-          <ArrowLeft className="h-4 w-4" />
+      <div className="mb-10">
+        <Link href="/siakad/profile" className="flex items-center gap-2 text-teal-600 hover:text-teal-700 text-sm font-bold mb-6 transition-colors group w-fit">
+          <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
           Kembali ke Profil
         </Link>
-        <h1 className="text-3xl font-bold text-slate-900">Edit Profil</h1>
-        <p className="text-slate-600 mt-2">Ubah foto, nomor HP, alamat, jenis kelamin, dan tempat tanggal lahir</p>
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Edit <span className="text-teal-600">Profil</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">Perbarui informasi kontak dan data pribadi Anda</p>
       </div>
 
       <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">

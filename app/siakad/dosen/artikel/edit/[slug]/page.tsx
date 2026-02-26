@@ -22,7 +22,26 @@ import {
     Loader2,
     Eye,
     Send,
-    AlertCircle
+    AlertCircle,
+    Bold,
+    Italic,
+    Underline,
+    List,
+    ListOrdered,
+    Link as LinkIcon,
+    Quote as QuoteIcon,
+    Heading1,
+    Heading2,
+    Heading3,
+    Code,
+    Languages,
+    Undo2,
+    Redo2,
+    AlignCenter,
+    AlignRight,
+    Minus,
+    Eraser,
+    Highlighter
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -46,6 +65,8 @@ export default function TulisArtikelPage() {
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [status, setStatus] = useState<'draft' | 'published'>('draft');
     const [articleId, setArticleId] = useState<string | number | null>(null);
+    const [previewMode, setPreviewMode] = useState(false);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
         async function init() {
@@ -146,6 +167,147 @@ export default function TulisArtikelPage() {
         }
     };
 
+    const editorRef = useRef<HTMLDivElement>(null);
+
+    // Sync content state with editor div
+    const handleEditorChange = () => {
+        if (editorRef.current) {
+            setContent(editorRef.current.innerHTML);
+        }
+    };
+
+    const execCommand = (command: string, value?: string) => {
+        if (editorRef.current) {
+            editorRef.current.focus();
+        }
+        document.execCommand(command, false, value);
+        handleEditorChange();
+    };
+
+    // Helper for heading and other block formats with toggle support
+    const applyBlockFormat = (tag: string) => {
+        if (editorRef.current) {
+            editorRef.current.focus();
+        }
+
+        // Get the current block element at the selection
+        const selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+
+        let parentNode = selection.anchorNode as Node | null;
+        while (parentNode && parentNode !== editorRef.current) {
+            if (parentNode.nodeName.toLowerCase() === tag.toLowerCase()) {
+                // If already this tag, toggle back to paragraph
+                document.execCommand('formatBlock', false, 'p');
+                handleEditorChange();
+                return;
+            }
+            parentNode = parentNode.parentNode;
+        }
+
+        // Otherwise apply the format
+        document.execCommand('formatBlock', false, tag);
+        handleEditorChange();
+    };
+
+    const insertLink = () => {
+        const url = prompt('Masukkan URL:');
+        if (url) {
+            execCommand('createLink', url);
+        }
+    };
+
+    const contentImageInputRef = useRef<HTMLInputElement>(null);
+
+    const handleContentImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file || !token) return;
+
+        try {
+            showToast('Mengunggah gambar...', 'success');
+            const up = await uploadFile(file, token);
+            const imageUrl = up.url.startsWith('http') ? up.url : `${STRAPI_URL}${up.url}`;
+
+            if (editorRef.current) {
+                editorRef.current.focus();
+                // Wrap image in a figure for better compatibility with Strapi (CKEditor)
+                const imageHtml = `
+                    <figure class="image">
+                        <img src="${imageUrl}" alt="Gambar Artikel" style="max-width: 100%; border-radius: 8px; margin: 20px 0;">
+                    </figure>
+                    <p><br></p>
+                `;
+                document.execCommand('insertHTML', false, imageHtml);
+                handleEditorChange();
+            }
+        } catch (error) {
+            showToast('Gagal mengunggah gambar', 'error');
+        }
+    };
+
+    const triggerImageUpload = () => {
+        contentImageInputRef.current?.click();
+    };
+
+    const insertHorizontalRule = () => {
+        execCommand('insertHorizontalRule');
+    };
+
+    const clearFormatting = () => {
+        execCommand('removeFormat');
+        // Also resets block formatting
+        document.execCommand('formatBlock', false, 'p');
+        handleEditorChange();
+    };
+
+    // Keyboard Shortcuts Handler
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.ctrlKey || e.metaKey) {
+            switch (e.key.toLowerCase()) {
+                case 'b':
+                    e.preventDefault();
+                    execCommand('bold');
+                    break;
+                case 'i':
+                    e.preventDefault();
+                    execCommand('italic');
+                    break;
+                case 'u':
+                    e.preventDefault();
+                    execCommand('underline');
+                    break;
+                case 'z':
+                    e.preventDefault();
+                    if (e.shiftKey) {
+                        execCommand('redo');
+                    } else {
+                        execCommand('undo');
+                    }
+                    break;
+                case 'y':
+                    e.preventDefault();
+                    execCommand('redo');
+                    break;
+            }
+        }
+    };
+
+    // Initial content load for editor when mounting or switching back from preview
+    useEffect(() => {
+        if (!loading && !previewMode && editorRef.current) {
+            const timer = setTimeout(() => {
+                if (editorRef.current && editorRef.current.innerHTML !== content) {
+                    // Ensure content has at least a paragraph if empty to help browser commands
+                    const safeContent = content || '<p><br></p>';
+                    editorRef.current.innerHTML = safeContent;
+                }
+            }, 50);
+            return () => clearTimeout(timer);
+        }
+    }, [loading, previewMode]);
+
+
+
     if (loading) {
         return (
             <div className="flex justify-center py-12">
@@ -214,24 +376,142 @@ export default function TulisArtikelPage() {
                             </div>
 
                             <div>
-                                <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-2 flex items-center gap-2">
-                                    <AlignLeft className="h-3 w-3" /> Konten Utama
-                                </label>
-                                {/* 
-                  KARENA KITA TIDAK INGIN MENGINSTAL PACKAGE BARU (CKEDITOR), 
-                  KITA GUNAKAN TEXTAREA DENGAN STYLING YANG BAGUS.
-                  USER BISA MENGGUNAKAN HTML ATAU TEXT BIASA.
-                */}
-                                <textarea
-                                    value={content}
-                                    onChange={(e) => setContent(e.target.value)}
-                                    placeholder="Tuliskan isi artikel Anda di sini..."
-                                    rows={15}
-                                    className="w-full px-4 py-4 rounded-xl bg-slate-50 border-0 focus:ring-2 focus:ring-teal-500 outline-none transition-all font-serif text-lg leading-relaxed text-slate-700"
-                                />
-                                <p className="text-[10px] text-slate-400 mt-2 italic">
-                                    * Mendukung format teks biasa atau tag HTML dasar.
-                                </p>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="block text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                        <AlignLeft className="h-3 w-3" /> Konten Utama
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPreviewMode(!previewMode)}
+                                        className={`text-xs font-bold px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 ${previewMode ? 'bg-teal-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                                    >
+                                        <Eye className="h-3 w-3" />
+                                        {previewMode ? 'Edit Mode' : 'Live Preview'}
+                                    </button>
+                                </div>
+
+                                {!previewMode ? (
+                                    <div className="space-y-4">
+                                        {/* Toolbar */}
+                                        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 p-1.5 bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                                            {/* Undo/Redo */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('undo'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Undo (Ctrl+Z)">
+                                                <Undo2 className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('redo'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Redo (Ctrl+Y)">
+                                                <Redo2 className="h-4 w-4" />
+                                            </button>
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Basic Formatting */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('bold'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Bold (Ctrl+B)">
+                                                <Bold className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('italic'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Italic (Ctrl+I)">
+                                                <Italic className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('underline'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Underline (Ctrl+U)">
+                                                <Underline className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('hiliteColor', 'yellow'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Highlight">
+                                                <Highlighter className="h-4 w-4" />
+                                            </button>
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Headings */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyBlockFormat('h2'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Heading 1">
+                                                <Heading1 className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyBlockFormat('h3'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Heading 2">
+                                                <Heading2 className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyBlockFormat('h4'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Heading 3">
+                                                <Heading3 className="h-4 w-4" />
+                                            </button>
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Alignment */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('justifyLeft'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Align Left">
+                                                <AlignLeft className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('justifyCenter'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Align Center">
+                                                <AlignCenter className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('justifyRight'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Align Right">
+                                                <AlignRight className="h-4 w-4" />
+                                            </button>
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Lists & Extra */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('insertUnorderedList'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Bullet List">
+                                                <List className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); execCommand('insertOrderedList'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Numbered List">
+                                                <ListOrdered className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); insertHorizontalRule(); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Horizontal Line">
+                                                <Minus className="h-4 w-4" />
+                                            </button>
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Block & Link */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyBlockFormat('blockquote'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Quote">
+                                                <QuoteIcon className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyBlockFormat('pre'); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Code Block">
+                                                <Code className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); insertLink(); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Insert Link">
+                                                <LinkIcon className="h-4 w-4" />
+                                            </button>
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); triggerImageUpload(); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-teal-600 transition-all" title="Insert Image">
+                                                <ImageIcon className="h-4 w-4" />
+                                            </button>
+                                            <input
+                                                type="file"
+                                                ref={contentImageInputRef}
+                                                className="hidden"
+                                                accept="image/*"
+                                                onChange={handleContentImageUpload}
+                                            />
+                                            <div className="w-px h-4 bg-slate-200 mx-1" />
+
+                                            {/* Clear */}
+                                            <button type="button" onMouseDown={(e) => { e.preventDefault(); clearFormatting(); }} className="p-2 rounded-lg hover:bg-slate-100 hover:text-red-500 transition-all text-slate-400" title="Clear All Formatting">
+                                                <Eraser className="h-4 w-4" />
+                                            </button>
+                                        </div>
+
+                                        {/* Rich Text Editor */}
+                                        <div
+                                            ref={editorRef}
+                                            contentEditable
+                                            onInput={handleEditorChange}
+                                            onBlur={handleEditorChange}
+                                            onKeyDown={handleKeyDown}
+                                            className="w-full px-6 py-6 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-teal-500/20 focus:bg-white outline-none transition-all font-serif text-lg leading-relaxed text-slate-700 min-h-[500px] prose prose-teal max-w-none before:content-[attr(data-placeholder)] before:text-slate-400 before:italic empty:before:block before:hidden [&_ul]:list-disc [&_ul]:ml-6 [&_ol]:list-decimal [&_ol]:ml-6 [&_li]:pl-1 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-4 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-3 [&_h4]:text-lg [&_h4]:font-bold [&_h4]:mt-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-4 [&_pre]:bg-slate-800 [&_pre]:text-slate-100 [&_pre]:p-4 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-sm [&_img]:rounded-xl [&_img]:shadow-lg [&_img]:my-6 [&_img]:mx-auto [&_img]:max-w-full"
+                                            data-placeholder="Mulai menulis artikel Anda yang luar biasa..."
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="w-full p-8 rounded-xl bg-slate-50 border border-slate-100 min-h-[400px]">
+                                        <article className="prose prose-teal max-w-none prose-slate">
+                                            {content ? (
+                                                <div dangerouslySetInnerHTML={{ __html: content }} />
+                                            ) : (
+                                                <p className="text-slate-400 italic">Belum ada konten untuk dipratinjau.</p>
+                                            )}
+                                        </article>
+                                    </div>
+                                )}
+                                <div className="flex items-center justify-between mt-2">
+                                    <p className="text-[10px] text-slate-400 italic">
+                                        * Mendukung format teks biasa atau tag HTML dasar.
+                                    </p>
+                                    <p className="text-[10px] text-slate-400 font-mono">
+                                        {content.length} Karakter
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </div>

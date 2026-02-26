@@ -113,10 +113,12 @@ export default function DosenLaporanMengajarPage() {
     <div className="print:p-0">
       {/* Page Header (Screen only) */}
       <div className="mb-8 flex justify-between items-start print:hidden">
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900">Laporan Mengajar</h1>
-          <p className="text-slate-600 mt-2">
-            Ringkasan matakuliah yang diampu, SKS, dan jumlah mahasiswa per semester.
+        <div className="mb-10">
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+            Laporan <span className="text-teal-600">Mengajar</span>
+          </h1>
+          <p className="text-lg text-slate-500 font-medium mt-2">
+            Ringkasan beban mengajar dan jumlah mahasiswa per semester
           </p>
         </div>
         <button

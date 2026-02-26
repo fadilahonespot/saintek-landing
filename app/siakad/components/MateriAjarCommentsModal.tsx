@@ -59,11 +59,10 @@ function RoleBadge({ comment }: { comment: any }) {
   const isDosen = role === 'dosen';
   return (
     <span
-      className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${
-        isDosen
-          ? 'bg-indigo-100 text-indigo-700'
-          : 'bg-teal-100 text-teal-700'
-      }`}
+      className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${isDosen
+        ? 'bg-indigo-100 text-indigo-700'
+        : 'bg-teal-100 text-teal-700'
+        }`}
     >
       {isDosen ? 'Dosen' : 'Mahasiswa'}
     </span>
@@ -167,6 +166,21 @@ export default function MateriAjarCommentsModal({
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const isMyComment = useCallback(
+    (c: any) => {
+      if (mahasiswaId && c.mahasiswa) {
+        const id = c.mahasiswa.id ?? c.mahasiswa;
+        return Number(id) === Number(mahasiswaId);
+      }
+      if (dosenId && c.dosen) {
+        const id = c.dosen.id ?? c.dosen;
+        return Number(id) === Number(dosenId);
+      }
+      return false;
+    },
+    [mahasiswaId, dosenId]
+  );
 
   const allMentions: MentionOption[] = [
     ...mentionables.mahasiswa.map((m) => ({ id: m.id, nama: m.nama || m.nim || '', type: 'mahasiswa' as const })),
@@ -361,10 +375,29 @@ export default function MateriAjarCommentsModal({
                         comment.mentionedDosen
                       ) || comment.content}
                     </p>
-                    {canPost && (
+                    {canPost && !isMyComment(comment) && (
                       <button
                         type="button"
-                        onClick={() => setReplyingTo(comment.id)}
+                        onClick={() => {
+                          const author = getAuthorName(comment);
+                          setReplyingTo(comment.id);
+                          // Auto-insert mention if not already there
+                          if (!content.includes(`@${author}`)) {
+                            const newContent = `@${author} ${content}`.trim();
+                            setContent(newContent);
+                            // Track mention ID
+                            const role = getAuthorRole(comment);
+                            const authorId = comment.mahasiswa?.id ?? comment.mahasiswa ?? comment.dosen?.id ?? comment.dosen;
+                            if (authorId) {
+                              if (role === 'mahasiswa') {
+                                setMentionedMahasiswaIds((prev) => (prev.includes(authorId) ? prev : [...prev, authorId]));
+                              } else if (role === 'dosen') {
+                                setMentionedDosenIds((prev) => (prev.includes(authorId) ? prev : [...prev, authorId]));
+                              }
+                            }
+                          }
+                          textareaRef.current?.focus();
+                        }}
                         className="mt-2 text-xs text-teal-600 hover:underline inline-flex items-center gap-1"
                       >
                         <Reply className="h-3 w-3" />
@@ -391,6 +424,34 @@ export default function MateriAjarCommentsModal({
                           reply.mentionedDosen
                         ) || reply.content}
                       </p>
+                      {canPost && !isMyComment(reply) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const author = getAuthorName(reply);
+                            const parentId = reply.parentComment?.id ?? reply.parentComment ?? comment.id;
+                            setReplyingTo(parentId);
+                            if (!content.includes(`@${author}`)) {
+                              const newContent = `@${author} ${content}`.trim();
+                              setContent(newContent);
+                              const role = getAuthorRole(reply);
+                              const authorId = reply.mahasiswa?.id ?? reply.mahasiswa ?? reply.dosen?.id ?? reply.dosen;
+                              if (authorId) {
+                                if (role === 'mahasiswa') {
+                                  setMentionedMahasiswaIds((prev) => (prev.includes(authorId) ? prev : [...prev, authorId]));
+                                } else if (role === 'dosen') {
+                                  setMentionedDosenIds((prev) => (prev.includes(authorId) ? prev : [...prev, authorId]));
+                                }
+                              }
+                            }
+                            textareaRef.current?.focus();
+                          }}
+                          className="mt-2 text-xs text-teal-600 hover:underline inline-flex items-center gap-1"
+                        >
+                          <Reply className="h-3 w-3" />
+                          Balas
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}

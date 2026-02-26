@@ -176,14 +176,14 @@ export default async function BlogDetail({ params }: Props) {
           </header>
 
           <div
-            className="prose prose-slate mt-8 max-w-none prose-headings:font-serif prose-headings:text-slate-900 prose-p:text-slate-700 prose-p:leading-relaxed prose-a:text-teal-600 prose-a:no-underline hover:prose-a:underline prose-strong:text-slate-900 prose-ul:text-slate-700 prose-ol:text-slate-700"
+            className="mt-8 max-w-none prose-headings:font-serif prose-headings:text-slate-900 prose-p:text-slate-700 prose-p:leading-relaxed prose-a:text-teal-600 prose-a:no-underline hover:prose-a:underline prose-strong:text-slate-900 [&_img]:rounded-2xl [&_img]:shadow-xl [&_img]:mx-auto [&_img]:block [&_img]:my-10 [&_blockquote]:border-l-4 [&_blockquote]:border-teal-500 [&_blockquote]:bg-slate-50 [&_blockquote]:py-6 [&_blockquote]:pl-8 [&_blockquote]:pr-6 [&_blockquote]:my-10 [&_blockquote]:rounded-r-2xl [&_blockquote]:italic [&_blockquote]:text-slate-600 [&_blockquote_p]:m-0 [&_pre]:bg-slate-900 [&_pre]:p-6 [&_pre]:rounded-2xl [&_pre]:shadow-2xl [&_pre]:my-8 [&_pre]:text-slate-100 [&_pre]:overflow-x-auto [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-12 [&_h2]:mb-6 [&_h2]:text-slate-900 [&_h2]:font-serif [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-10 [&_h3]:mb-4 [&_h3]:text-slate-900 [&_h3]:font-serif [&_ul]:list-disc [&_ul]:ml-6 [&_ul]:my-4 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:ml-6 [&_ol]:my-4 [&_ol]:space-y-1 [&_li]:pl-1 [&_li]:text-slate-700"
             dangerouslySetInnerHTML={
-              typeof article.content === "string" && article.content.startsWith("<")
+              typeof article.content === "string" && (article.content.includes("<") || article.content.includes("&nbsp;"))
                 ? { __html: article.content }
                 : undefined
             }
           >
-            {typeof content === "string" && !content.startsWith("<") ? (
+            {typeof content === "string" && !(content.includes("<") || content.includes("&nbsp;")) ? (
               <div className="whitespace-pre-wrap text-slate-700 leading-relaxed">{content}</div>
             ) : null}
           </div>

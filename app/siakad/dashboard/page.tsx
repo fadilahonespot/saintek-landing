@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getIPK, getKRSMahasiswa, getJadwalMahasiswa, getPengumuman } from '../lib/api';
-import { BookOpen, Award, TrendingUp, User, Calendar, Bell, Download, GraduationCap, Folder, Clipboard, Clock, MapPin, AlertCircle, ExternalLink } from 'lucide-react';
+import { getMahasiswaByUser, getIPK, getKRSMahasiswa, getJadwalMahasiswa, getAgenda, getPengumuman, getTahunAkademikAktif, getAcademicInfo, getStrapiMediaUrl, cekHariLiburHariIni } from '../lib/api';
+import { BookOpen, Award, TrendingUp, User, Calendar, Bell, Download, GraduationCap, Folder, Clipboard, Clock, MapPin, AlertCircle, ExternalLink, Building2, CalendarDays, PartyPopper } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../components/Toast';
 import { SkeletonStats, SkeletonList } from '../components/SkeletonLoader';
+import AnnouncementCarousel from '../components/AnnouncementCarousel';
 import { stripHtml } from '../utils/format';
 import type { Mahasiswa, Jadwal, Pengumuman } from '../types';
 
@@ -14,116 +15,104 @@ export default function DashboardPage() {
   const { user, token, isDosen } = useAuth();
   const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
   const [mahasiswa, setMahasiswa] = useState<Mahasiswa | null>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [ipk, setIpk] = useState<number | null>(null);
   const [totalKRS, setTotalKRS] = useState(0);
   const [pendingKRS, setPendingKRS] = useState(0);
   const [jadwalHariIni, setJadwalHariIni] = useState<Jadwal[]>([]);
   const [pengumumanTerbaru, setPengumumanTerbaru] = useState<Pengumuman[]>([]);
+  const [agendaTerbaru, setAgendaTerbaru] = useState<any[]>([]);
+  const [isHolidayInfo, setIsHolidayInfo] = useState<{ is_holiday: boolean; holiday_list: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingStats, setLoadingStats] = useState(true);
   const [loadingJadwal, setLoadingJadwal] = useState(true);
   const [loadingPengumuman, setLoadingPengumuman] = useState(true);
+  const [loadingAgenda, setLoadingAgenda] = useState(true);
 
   useEffect(() => {
     async function loadData() {
       if (!token) return;
 
       try {
-        // Get mahasiswa ID
+        // Load branding & holiday
+        Promise.all([
+          getAcademicInfo(token).catch(() => ({ data: null })),
+          cekHariLiburHariIni().catch(() => ({ is_holiday: false, holiday_list: [] }))
+        ]).then(([academicRes, holidayRes]) => {
+          if (academicRes.data) setAcademicInfo(academicRes.data);
+          if (holidayRes) setIsHolidayInfo(holidayRes);
+        });
+
+        // Get mahasiswa ID & detail
         const mhs = await getMahasiswaByUser(token);
         if (!mhs) {
           setLoading(false);
           return;
         }
         setMahasiswaId(mhs.id);
+        setMahasiswa(mhs);
 
-        // Load detail mahasiswa
-        const storedUser = localStorage.getItem('siakad_user');
-        if (storedUser) {
-          const userData = JSON.parse(storedUser);
-          try {
-            const mahasiswaRes = await fetch(
-              `${process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337'}/api/siakad/mahasiswa/by-nim/${encodeURIComponent(userData.username)}`,
-              {
-                headers: {
-                  'Authorization': `Bearer ${token}`,
-                  'Content-Type': 'application/json',
-                },
-              }
-            );
-
-            if (mahasiswaRes.ok) {
-              const data = await mahasiswaRes.json();
-              setMahasiswa(data.data);
-            }
-          } catch (err) {
-            console.error('Error loading mahasiswa detail:', err);
-          }
-        }
-
-        // Load IPK
         setLoadingStats(true);
-        try {
-          const ipkRes = await getIPK(mhs.id, token);
-          setIpk(ipkRes.data?.ipk ?? null);
-        } catch {
-          // IPK mungkin belum ada
-        }
+        setLoadingJadwal(true);
+        setLoadingPengumuman(true);
+        setLoadingAgenda(true);
 
-        // Load KRS
         try {
-          const krsRes = await getKRSMahasiswa(mhs.id, token);
+          const [ipkRes, krsRes, configRes, pengumumanRes, agendaRes] = await Promise.all([
+            getIPK(mhs.id, token).catch(() => ({ data: { ipk: null } })),
+            getKRSMahasiswa(mhs.id, token).catch(() => ({ data: [] })),
+            getTahunAkademikAktif(token).catch(() => ({ data: { tahunAkademik: '', semester: '' } })),
+            getPengumuman(token, 5, isDosen ? 'dosen' : 'mahasiswa').catch(() => ({ data: [] })),
+            getAgenda(token, 5).catch(() => ({ data: [] }))
+          ]);
+
+          // Process IPK
+          setIpk(ipkRes.data?.ipk ?? null);
+
+          // Process KRS
           const krsList = krsRes.data || [];
           setTotalKRS(krsList.length);
-          // Tidak perlu menghitung pending KRS untuk mahasiswa
-          // Notifikasi KRS pending hanya untuk dosen wali
           setPendingKRS(0);
-        } catch {
-          // KRS mungkin belum ada
-        } finally {
-          setLoadingStats(false);
-        }
 
-        // Load jadwal untuk hari ini
-        setLoadingJadwal(true);
-        try {
-          const jadwalRes = await getJadwalMahasiswa(mhs.id, token);
-          const jadwalList = jadwalRes.data || [];
-          const hariMap: Record<number, string> = {
-            1: 'senin',
-            2: 'selasa',
-            3: 'rabu',
-            4: 'kamis',
-            5: 'jumat',
-            6: 'sabtu',
-            0: 'minggu',
-          };
-          const hariIni = hariMap[new Date().getDay()];
-          const jadwalHariIniFiltered = jadwalList.filter(
-            (j: any) => j.hari === hariIni && j.statusJadwal === 'aktif'
-          );
-          // Sort by jamMulai
-          jadwalHariIniFiltered.sort((a: any, b: any) => {
-            const timeA = a.jamMulai || '00:00';
-            const timeB = b.jamMulai || '00:00';
-            return timeA.localeCompare(timeB);
-          });
-          setJadwalHariIni(jadwalHariIniFiltered);
-        } catch {
-          // Jadwal mungkin belum ada
+          // Process Announcements
+          setPengumumanTerbaru(pengumumanRes.data || []);
+          setLoadingPengumuman(false);
+
+          // Process Agenda
+          setAgendaTerbaru(agendaRes.data || []);
+          setLoadingAgenda(false);
+          setLoadingStats(false);
+
+          // Process Jadwal using config
+          if (configRes?.data?.tahunAkademik) {
+            const activeTa = configRes.data.tahunAkademik;
+            const activeSem = configRes.data.semester;
+
+            // setTahunAkademikAktif(activeTa); // This state setter is not defined, removed.
+
+            try {
+              const jadwalRes = await getJadwalMahasiswa(mhs.id, token, activeTa, activeSem);
+              const jadwalList = jadwalRes.data || [];
+              const hariMap: Record<number, string> = {
+                1: 'senin', 2: 'selasa', 3: 'rabu', 4: 'kamis', 5: 'jumat', 6: 'sabtu', 0: 'minggu'
+              };
+              const hariIni = hariMap[new Date().getDay()];
+              const jadwalHariIniFiltered = jadwalList
+                .filter((j: any) => j.hari === hariIni && j.statusJadwal === 'aktif')
+                .sort((a: any, b: any) => (a.jamMulai || '00:00').localeCompare(b.jamMulai || '00:00'));
+
+              setJadwalHariIni(jadwalHariIniFiltered);
+            } catch (err) {
+              console.error('Error loading jadwal:', err);
+            }
+          }
+        } catch (err) {
+          console.error('Error in parallel dashboard fetch:', err);
         } finally {
           setLoadingJadwal(false);
-        }
-
-        // Load pengumuman terbaru
-        setLoadingPengumuman(true);
-        try {
-          const pengumumanRes = await getPengumuman(token, 2, isDosen ? 'dosen' : 'mahasiswa');
-          setPengumumanTerbaru(pengumumanRes.data || []);
-        } catch {
-          // Pengumuman mungkin belum ada
-        } finally {
+          setLoadingStats(false);
           setLoadingPengumuman(false);
+          setLoadingAgenda(false);
         }
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data dashboard', 'error');
@@ -177,19 +166,37 @@ export default function DashboardPage() {
     },
   ];
 
+  const campusLogo = academicInfo?.logo ? getStrapiMediaUrl(academicInfo.logo) : academicInfo?.logoUrl;
+  const campusName = academicInfo?.namaKampus || 'SIAKAD';
+
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Dashboard</h1>
-        <p className="text-slate-600 mt-2">
-          Selamat datang, <span className="font-medium">{mahasiswa?.nama || user?.username}</span>
-        </p>
-        {mahasiswa?.program && (
-          <p className="text-sm text-slate-500 mt-1">
-            {typeof mahasiswa.program === 'object' ? (mahasiswa.program as { name?: string; nama?: string }).nama ?? mahasiswa.program.name : String(mahasiswa.program)}
-            {mahasiswa?.semester && ` • Semester ${mahasiswa.semester}`}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+        <div>
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+            Selamat Datang, <span className="text-teal-600">{mahasiswa?.nama?.split(' ')[0] || user?.username}</span>
+          </h1>
+          <p className="text-lg text-slate-500 font-medium mt-1">
+            Pantau perkembangan akademik dan jadwal perkuliahan Anda.
           </p>
-        )}
+          {mahasiswa?.program && (
+            <div className="flex items-center gap-2 mt-2 text-sm text-slate-500">
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 font-semibold text-slate-700">
+                {typeof mahasiswa.program === 'object' ? (mahasiswa.program as { name?: string; nama?: string }).nama ?? (mahasiswa.program as any).name : String(mahasiswa.program)}
+              </span>
+              {mahasiswa?.semester && (
+                <span className="px-2 py-0.5 rounded-full bg-teal-50 font-semibold text-teal-700">
+                  Semester {mahasiswa.semester}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Announcement Carousel Banner */}
+      <div className="mb-8">
+        <AnnouncementCarousel announcements={pengumumanTerbaru} loading={loadingPengumuman} />
       </div>
 
       {/* KRS Pending Alert */}
@@ -252,6 +259,19 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          ) : isHolidayInfo?.is_holiday ? (
+            <div className="p-6 rounded-xl border border-rose-200 bg-rose-50 text-center flex flex-col items-center">
+              <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm mb-4">
+                <PartyPopper className="h-8 w-8 text-rose-500" />
+              </div>
+              <h3 className="text-xl font-bold text-rose-900 mb-2">Libur Nasional</h3>
+              <p className="text-rose-700 font-medium text-lg">
+                {isHolidayInfo.holiday_list.join(', ')}
+              </p>
+              <p className="text-rose-600 text-sm mt-3 bg-white px-4 py-2 rounded-lg font-medium inline-block shadow-sm">
+                Seluruh kegiatan perkuliahan ditiadakan
+              </p>
+            </div>
           ) : jadwalHariIni.length === 0 ? (
             <div className="text-center py-8 text-slate-500 text-sm">
               Tidak ada kelas hari ini
@@ -310,13 +330,13 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Pengumuman Terbaru */}
+        {/* Agenda Kegiatan */}
         <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold text-slate-900">Pengumuman Terbaru</h2>
-            <Bell className="h-5 w-5 text-slate-400" />
+            <h2 className="text-xl font-semibold text-slate-900">Agenda Kegiatan</h2>
+            <CalendarDays className="h-5 w-5 text-slate-400" />
           </div>
-          {loadingPengumuman ? (
+          {loadingAgenda ? (
             <div className="space-y-3">
               {Array.from({ length: 2 }).map((_, i) => (
                 <div key={i} className="p-3 rounded-lg border border-slate-200 animate-pulse">
@@ -326,31 +346,36 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-          ) : pengumumanTerbaru.length === 0 ? (
+          ) : agendaTerbaru.length === 0 ? (
             <div className="text-center py-8 text-slate-500 text-sm">
-              Belum ada pengumuman
+              Belum ada agenda kegiatan
             </div>
           ) : (
             <div className="space-y-3">
-              {pengumumanTerbaru.map((p: any) => {
-                const contentText = stripHtml(p.content || p.body).substring(0, 100);
-                const title = p.title ?? p.slug ?? 'Tanpa judul';
+              {agendaTerbaru.map((agenda: any) => {
+                const title = agenda.title || 'Tanpa judul';
+                // Jika ingin membuat halaman agenda mandiri, bisa pakai `/siakad/agenda/${agenda.slug}`
                 return (
                   <Link
-                    key={p.id}
-                    href={p.slug ? `/siakad/pengumuman/${p.slug}` : '/siakad/pengumuman'}
+                    key={agenda.id}
+                    href={agenda.slug ? `/agenda/${agenda.slug}` : '/agenda'}
                     className="block p-3 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-slate-50 transition-colors"
                   >
                     <h3 className="font-medium text-slate-900 line-clamp-2 mb-1">{title}</h3>
-                    {contentText && (
-                      <p className="text-sm text-slate-600 line-clamp-2">{contentText}...</p>
+                    {agenda.location && (
+                      <p className="text-sm text-slate-600 mb-1 flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> {agenda.location}
+                      </p>
                     )}
-                    {p.publishedAt && (
-                      <p className="text-xs text-slate-500 mt-1">
-                        {new Date(p.publishedAt).toLocaleDateString('id-ID', {
+                    {agenda.dateFrom && (
+                      <p className="text-xs text-teal-600 font-medium flex items-center gap-1">
+                        <CalendarDays className="h-3 w-3" />
+                        {new Date(agenda.dateFrom).toLocaleDateString('id-ID', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
                         })}
                       </p>
                     )}
@@ -359,14 +384,6 @@ export default function DashboardPage() {
               })}
             </div>
           )}
-          <div className="mt-4 pt-4 border-t border-slate-200">
-            <Link
-              href="/siakad/pengumuman"
-              className="text-sm text-teal-600 hover:underline font-medium"
-            >
-              Lihat semua pengumuman →
-            </Link>
-          </div>
         </div>
       </div>
 

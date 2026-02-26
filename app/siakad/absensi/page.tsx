@@ -122,10 +122,12 @@ export default function AbsensiPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Absensi Saya</h1>
-        <p className="text-slate-600 mt-2">
-          Riwayat absensi perkuliahan per matakuliah yang Anda ambil.
+      <div className="mb-10">
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Riwayat <span className="text-teal-600">Kehadiran</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">
+          Pantau daftar kehadiran Anda pada setiap pertemuan perkuliahan.
         </p>
       </div>
 

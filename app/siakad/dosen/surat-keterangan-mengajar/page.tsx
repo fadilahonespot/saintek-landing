@@ -109,9 +109,11 @@ export default function SuratKeteranganMengajarPage() {
   return (
     <div>
       <div className="print:hidden">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-slate-900">Surat Keterangan Mengajar</h1>
-          <p className="text-slate-600 mt-2">Generate daftar matakuliah yang diampu per semester</p>
+        <div className="mb-10">
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+            Surat <span className="text-teal-600">Keterangan</span>
+          </h1>
+          <p className="text-lg text-slate-500 font-medium mt-2">Generate surat keterangan beban mengajar resmi Anda</p>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm mb-8">

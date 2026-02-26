@@ -153,6 +153,8 @@ export type CampusLandingData = {
   tagline: string;
   shortDesc: string;
   websiteUrl: string;
+  headerLinks: Array<{ label: string; href: string; children?: Array<{ label: string; href: string }> }>;
+  headerCtas: Array<{ label: string; href: string; icon?: string; variant?: "primary" | "outline" }>;
   welcome: { title: string; name: string; position: string; image: string; quote: string };
   about: { title: string; description: string; vision: string; mission: string[] };
   stats: Array<{ label: string; value: string }>;
@@ -242,6 +244,8 @@ export type StrapiPage = {
 /** Single type Site — field names match schema (camelCase) */
 export type StrapiSite = {
   documentId?: string;
+  headerLinks?: Array<{ label: string; href: string; children?: Array<{ label: string; href: string }> }> | unknown;
+  headerCtas?: Array<{ label: string; href: string; icon?: string; variant?: string }> | unknown;
   siteName?: string;
   tagline?: string;
   shortDesc?: string;
@@ -956,11 +960,29 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
     ? (site.assetGallery as string[]).map((u) => resolveStrapiMediaUrl(u) ?? u).filter(Boolean) as string[]
     : [...c.assets.gallery];
 
+  const headerLinks: CampusLandingData["headerLinks"] = (site?.headerLinks != null && Array.isArray(site.headerLinks))
+    ? [...(site.headerLinks as any[])]
+    : [
+      { label: "Beranda", href: "/" },
+      { label: "Tentang", href: "/#tentang" },
+      { label: "Prodi", href: "/#prodi" },
+      { label: "Pengumuman", href: "/#pengumuman" },
+      { label: "Daftar", href: "/daftar-pengumuman" },
+      { label: "PMB", href: "/#pmb" },
+      { label: "Kontak", href: "/#kontak" },
+    ];
+
   return {
     name: site?.siteName ?? c.name,
     tagline: site?.tagline ?? c.tagline,
     shortDesc: site?.shortDesc ?? c.shortDesc,
     websiteUrl: site?.websiteUrl ?? c.websiteUrl,
+    headerLinks,
+    headerCtas: (site?.headerCtas != null && Array.isArray(site.headerCtas))
+      ? [...(site.headerCtas as any[])]
+      : [
+        { label: "Portal Siakad", href: "/siakad", icon: "ArrowRight", variant: "primary" },
+      ],
     welcome: {
       title: site?.welcomeTitle ?? c.welcome.title,
       name: site?.welcomeName ?? c.welcome.name,

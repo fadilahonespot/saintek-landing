@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Menu, X, ArrowRight } from "lucide-react";
+import { Menu, X, ArrowRight, ChevronDown } from "lucide-react";
 import type { CampusLandingData, StrapiPage } from "@/lib/strapi";
 
 type Props = { campus: CampusLandingData; pages?: StrapiPage[] };
 
 export function CampusHeader({ campus, pages = [] }: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
 
   // Prevent scroll when mobile menu is open
   useEffect(() => {
@@ -21,15 +22,7 @@ export function CampusHeader({ campus, pages = [] }: Props) {
     };
   }, [isOpen]);
 
-  const navLinks = [
-    { name: "Beranda", href: "/" },
-    { name: "Tentang", href: "/#tentang" },
-    { name: "Prodi", href: "/#prodi" },
-    { name: "Pengumuman", href: "/#pengumuman" },
-    { name: "Daftar", href: "/daftar-pengumuman" },
-    { name: "PMB", href: "/#pmb" },
-    { name: "Kontak", href: "/#kontak" },
-  ];
+  const headerLinks = campus.headerLinks || [];
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 shadow-sm shadow-slate-200/50 backdrop-blur-md print:hidden">
@@ -50,31 +43,59 @@ export function CampusHeader({ campus, pages = [] }: Props) {
 
         {/* Desktop Navigation */}
         <nav className="hidden lg:flex items-center gap-6 text-[0.9375rem] font-medium tracking-wide text-slate-600" aria-label="Navigasi utama">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              className="whitespace-nowrap transition-colors hover:text-teal-600 focus-visible:rounded focus-visible:outline-offset-2"
+          {headerLinks.map((link) => (
+            <div
+              key={link.label}
+              className="relative group h-16 flex items-center"
+              onMouseEnter={() => link.children && setActiveDropdown(link.label)}
+              onMouseLeave={() => setActiveDropdown(null)}
             >
-              {link.name}
-            </Link>
+              <Link
+                href={link.href}
+                className="flex items-center gap-1 whitespace-nowrap transition-colors hover:text-teal-600 focus-visible:rounded focus-visible:outline-offset-2"
+              >
+                {link.label}
+                {link.children && link.children.length > 0 && (
+                  <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${activeDropdown === link.label ? 'rotate-180' : ''}`} />
+                )}
+              </Link>
+
+              {/* Dropdown Menu */}
+              {link.children && link.children.length > 0 && (
+                <div className={`absolute top-full left-0 w-52 bg-white border border-slate-100 shadow-xl rounded-2xl py-2 transition-all duration-200 ${activeDropdown === link.label ? 'opacity-100 translate-y-0 visible' : 'opacity-0 translate-y-2 invisible'}`}>
+                  {link.children.map((child) => (
+                    <Link
+                      key={child.label}
+                      href={child.href}
+                      className="block px-5 py-2.5 text-slate-600 hover:bg-teal-50 hover:text-teal-700 transition-colors"
+                    >
+                      {child.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
-          {pages.slice(0, 3).map((p) => (
-            <Link
-              key={p.documentId}
-              href={`/page/${p.slug ?? p.documentId}`}
-              className="whitespace-nowrap transition-colors hover:text-teal-600 focus-visible:rounded focus-visible:outline-offset-2"
-            >
-              {p.title ?? "Halaman"}
-            </Link>
-          ))}
-          <Link
-            href="/siakad"
-            className="ml-2 inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-white transition-all hover:bg-teal-600 active:scale-95"
-          >
-            Portal Siakad
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+
+
+
+          {/* Dynamic CTAs (Portals) */}
+          {campus.headerCtas.map((cta) => {
+            const CtaIcon = cta.icon === "ArrowRight" ? ArrowRight : null;
+            return (
+              <Link
+                key={cta.label}
+                href={cta.href}
+                className={`ml-2 inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-all active:scale-95 ${cta.variant === "outline"
+                  ? "border-2 border-slate-200 text-slate-600 hover:border-teal-600 hover:text-teal-600"
+                  : "bg-slate-900 text-white hover:bg-teal-600"
+                  }`}
+              >
+                {cta.label}
+                {CtaIcon && <CtaIcon className="h-4 w-4" />}
+              </Link>
+            );
+          })}
         </nav>
 
         {/* Mobile Toggle */}
@@ -106,37 +127,64 @@ export function CampusHeader({ campus, pages = [] }: Props) {
         </div>
 
         <nav className="flex flex-col gap-1 p-4 overflow-y-auto max-h-[calc(100vh-64px)]">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              onClick={() => setIsOpen(false)}
-              className="flex items-center rounded-xl px-4 py-3 text-base font-medium text-slate-600 transition-colors hover:bg-teal-50 hover:text-teal-700 active:bg-teal-100"
-            >
-              {link.name}
-            </Link>
-          ))}
-          <div className="my-2 h-px bg-slate-100" />
-          {pages.map((p) => (
-            <Link
-              key={p.documentId}
-              href={`/page/${p.slug ?? p.documentId}`}
-              onClick={() => setIsOpen(false)}
-              className="flex items-center rounded-xl px-4 py-3 text-base font-medium text-slate-600 transition-colors hover:bg-teal-50 hover:text-teal-700"
-            >
-              {p.title ?? "Halaman"}
-            </Link>
+          {headerLinks.map((link) => (
+            <div key={link.label} className="flex flex-col">
+              <div className="flex items-center justify-between group">
+                <Link
+                  href={link.href}
+                  onClick={() => !link.children && setIsOpen(false)}
+                  className="flex-1 rounded-xl px-4 py-3 text-base font-medium text-slate-600 transition-colors hover:bg-teal-50 hover:text-teal-700 active:bg-teal-100"
+                >
+                  {link.label}
+                </Link>
+                {link.children && link.children.length > 0 && (
+                  <button
+                    onClick={() => setActiveDropdown(activeDropdown === link.label ? null : link.label)}
+                    className="p-3 text-slate-400"
+                  >
+                    <ChevronDown className={`h-5 w-5 transition-transform ${activeDropdown === link.label ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+              </div>
+
+              {/* Mobile Submenu */}
+              {link.children && link.children.length > 0 && activeDropdown === link.label && (
+                <div className="ml-4 border-l-2 border-slate-100 pl-2 flex flex-col gap-1 mb-2 animate-in slide-in-from-top-2 duration-200">
+                  {link.children.map((child) => (
+                    <Link
+                      key={child.label}
+                      href={child.href}
+                      onClick={() => setIsOpen(false)}
+                      className="rounded-lg px-4 py-2 text-sm font-medium text-slate-500 hover:text-teal-600"
+                    >
+                      {child.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
 
-          <div className="mt-4 border-t border-slate-100 pt-6">
-            <Link
-              href="/siakad"
-              onClick={() => setIsOpen(false)}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-4 text-base font-bold text-white shadow-xl shadow-slate-900/10 active:scale-[0.98]"
-            >
-              Portal Siakad
-              <ArrowRight className="h-5 w-5" />
-            </Link>
+
+
+          <div className="mt-4 border-t border-slate-100 pt-6 flex flex-col gap-3">
+            {campus.headerCtas.map((cta) => {
+              const CtaIcon = cta.icon === "ArrowRight" ? ArrowRight : null;
+              return (
+                <Link
+                  key={cta.label}
+                  href={cta.href}
+                  onClick={() => setIsOpen(false)}
+                  className={`flex items-center justify-center gap-2 rounded-2xl px-6 py-4 text-base font-bold shadow-xl active:scale-[0.98] ${cta.variant === "outline"
+                    ? "border-2 border-slate-200 text-slate-700 bg-white shadow-slate-200/20"
+                    : "bg-slate-900 text-white shadow-slate-900/10"
+                    }`}
+                >
+                  {cta.label}
+                  {CtaIcon && <CtaIcon className="h-5 w-5" />}
+                </Link>
+              );
+            })}
           </div>
         </nav>
       </aside>

@@ -133,17 +133,21 @@ export default function DosenArtikelPage() {
 
     return (
         <div className="min-h-screen pb-12">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <div className="mb-10 text-center md:text-left flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Blog & Artikel</h1>
-                    <p className="text-slate-500 mt-1">Kelola tulisan, opini, dan materi edukasi Anda.</p>
+                    <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
+                        Blog & <span className="text-teal-600">Artikel</span>
+                    </h1>
+                    <p className="text-lg text-slate-600 max-w-2xl">
+                        Kelola tulisan, opini, dan materi edukasi Anda untuk dibagikan ke mahasiswa.
+                    </p>
                 </div>
                 <Link
                     href="/siakad/dosen/artikel/tulis"
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-teal-500 text-white rounded-xl font-semibold hover:bg-teal-600 shadow-md shadow-teal-500/25 transition-all w-fit"
+                    className="inline-flex items-center gap-2 px-6 py-3 bg-teal-600 text-white rounded-xl font-semibold hover:bg-teal-700 shadow-lg shadow-teal-200 transition-all active:scale-95 shrink-0"
                 >
                     <Plus className="h-5 w-5" />
-                    Tulis Artikel Baru
+                    <span>Tulis Artikel Baru</span>
                 </Link>
             </div>
 

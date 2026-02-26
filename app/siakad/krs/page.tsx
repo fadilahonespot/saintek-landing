@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getKRSMahasiswa, validateKRS, ajukanKRS, getMatakuliah, getTahunAkademikAktif, getTranskrip, getDeadlineNilaiConfig } from '../lib/api';
+import { getMahasiswaByUser, getKRSMahasiswa, validateKRS, ajukanKRS, getMatakuliah, getTahunAkademikAktif, getTranskrip, getDeadlineNilaiConfig, getKrsPengaturanConfig } from '../lib/api';
 import { BookOpen, Plus, AlertCircle } from 'lucide-react';
 import { showToast } from '../components/Toast';
 import { useConfirm } from '../hooks/useConfirm';
@@ -23,7 +23,7 @@ export default function KRSPage() {
   const [formData, setFormData] = useState({
     tahunAkademik: '',
     semester: 'ganjil',
-    matakuliahIds: [] as number[],
+    jadwalIds: [] as number[],
   });
   const [tahunAkademikAktif, setTahunAkademikAktif] = useState<string>('');
   const [semesterInfo, setSemesterInfo] = useState<{ periodeMulai: string, periodeAkhir: string } | null>(null);
@@ -31,6 +31,7 @@ export default function KRSPage() {
   const [submitting, setSubmitting] = useState(false);
   const [failedCourses, setFailedCourses] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'reguler' | 'mengulang'>('reguler');
+  const [isKrsOpen, setIsKrsOpen] = useState<boolean>(false);
 
   useEffect(() => {
     async function loadData() {
@@ -51,9 +52,10 @@ export default function KRSPage() {
 
         // Load tahun akademik aktif
         try {
-          const [configRes, transkripRes] = await Promise.all([
+          const [configRes, transkripRes, krsConfigRes] = await Promise.all([
             getTahunAkademikAktif(token),
             getTranskrip(mhs.id, token),
+            getKrsPengaturanConfig(token),
           ]);
 
           if (configRes.data?.tahunAkademik) {
@@ -85,6 +87,28 @@ export default function KRSPage() {
               ['D', 'E', 'C_MINUS'].includes(n.grade)
             );
             setFailedCourses(failed);
+          }
+
+          if (krsConfigRes.data && krsConfigRes.data.tanggalMulai && krsConfigRes.data.tanggalSelesai) {
+            const config = krsConfigRes.data;
+            const now = new Date();
+            const mulai = new Date(config.tanggalMulai);
+            const selesai = new Date(config.tanggalSelesai);
+
+            const isOpen = now >= mulai && now <= selesai;
+            setIsKrsOpen(isOpen);
+
+            // Jika jendela KRS aktif, timpa default Tahun/Semester ke target KRS yang pasti
+            if (isOpen) {
+              setFormData(prev => ({
+                ...prev,
+                tahunAkademik: config.targetTahunAkademik,
+                semester: config.targetSemester
+              }));
+            }
+          } else {
+            // Jika data pengaturan KRS kosong dari server, anggap tertutup demi keamanan
+            setIsKrsOpen(false);
           }
         } catch (err) {
           console.error('Error loading config/transkrip:', err);
@@ -150,8 +174,8 @@ export default function KRSPage() {
   }, [token, formData.tahunAkademik, formData.semester, showForm, mahasiswa]);
 
   const handleValidate = async () => {
-    if (!mahasiswaId || !token || formData.matakuliahIds.length === 0 || !formData.tahunAkademik) {
-      alert('Lengkapi semua field');
+    if (!mahasiswaId || !token || formData.jadwalIds.length === 0 || !formData.tahunAkademik) {
+      alert('Pilih kelas terlebih dahulu');
       return;
     }
 
@@ -159,7 +183,7 @@ export default function KRSPage() {
       const result = await validateKRS(
         {
           mahasiswaId,
-          matakuliahIds: formData.matakuliahIds,
+          jadwalIds: formData.jadwalIds,
           tahunAkademik: formData.tahunAkademik,
           semester: formData.semester as 'ganjil' | 'genap',
         },
@@ -172,8 +196,8 @@ export default function KRSPage() {
   };
 
   const handleSubmit = useCallback(async () => {
-    if (!mahasiswaId || !token || formData.matakuliahIds.length === 0 || !formData.tahunAkademik) {
-      showToast('Lengkapi semua field mata kuliah yang ingin diambil', 'error');
+    if (!mahasiswaId || !token || formData.jadwalIds.length === 0 || !formData.tahunAkademik) {
+      showToast('Pilih jadwal kelas terlebih dahulu', 'error');
       return;
     }
 
@@ -183,7 +207,7 @@ export default function KRSPage() {
       // Jalankan validasi terlebih dahulu
       const v = await validateKRS({
         mahasiswaId,
-        matakuliahIds: formData.matakuliahIds,
+        jadwalIds: formData.jadwalIds,
         tahunAkademik: formData.tahunAkademik,
         semester: formData.semester as 'ganjil' | 'genap',
       }, token);
@@ -207,7 +231,7 @@ export default function KRSPage() {
     // Prompt Confirm jika validasi success
     const confirmed = await confirm.confirm({
       title: 'Konfirmasi Pengajuan KRS',
-      message: `Apakah Anda yakin ingin mengajukan ${formData.matakuliahIds.length} mata kuliah untuk semester ${formData.semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${formData.tahunAkademik}?`,
+      message: `Apakah Anda yakin ingin mengajukan jadwal kelas untuk ${formData.jadwalIds.length} mata kuliah pada semester ${formData.semester === 'ganjil' ? 'Ganjil' : 'Genap'} ${formData.tahunAkademik}?`,
       confirmText: 'Ya, Ajukan',
       cancelText: 'Batal',
       type: 'info',
@@ -220,7 +244,7 @@ export default function KRSPage() {
       const result = await ajukanKRS(
         {
           mahasiswaId,
-          matakuliahIds: formData.matakuliahIds,
+          jadwalIds: formData.jadwalIds,
           tahunAkademik: formData.tahunAkademik,
           semester: formData.semester as 'ganjil' | 'genap',
         },
@@ -228,9 +252,9 @@ export default function KRSPage() {
       );
 
       if (result.data?.success) {
-        showToast(`KRS berhasil diajukan (${result.data.krsEntries?.length ?? 0} mata kuliah)`, 'success');
+        showToast(`KRS berhasil diajukan (${result.data.krsEntries?.length ?? 0} kelas)`, 'success');
         setShowForm(false);
-        setFormData({ tahunAkademik: '', semester: 'ganjil', matakuliahIds: [] });
+        setFormData({ tahunAkademik: '', semester: 'ganjil', jadwalIds: [] });
         setValidationResult(null);
         const krsRes = await getKRSMahasiswa(mahasiswaId, token);
         setKrsList(krsRes.data || []);
@@ -290,10 +314,12 @@ export default function KRSPage() {
         onCancel={() => confirm.onCancel?.()}
       />
       <div>
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Kartu Rencana Studi</h1>
-            <p className="text-slate-600 mt-2">Lihat dan ajukan KRS Anda</p>
+            <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+              Kartu Rencana <span className="text-teal-600">Studi</span>
+            </h1>
+            <p className="text-lg text-slate-500 font-medium mt-2">Lihat dan ajukan rencana studi semester Anda</p>
             {tahunAkademikAktif && formData.semester && (
               <p className="text-sm text-slate-500 mt-1">
                 {tahunAkademikAktif} • Semester {formData.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
@@ -301,17 +327,36 @@ export default function KRSPage() {
               </p>
             )}
           </div>
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-semibold rounded-lg hover:from-teal-600 hover:to-cyan-600 transition-all"
-          >
-            <Plus className="h-5 w-5" />
-            Ajukan KRS
-          </button>
+          {isKrsOpen ? (
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-500 to-cyan-500 text-white font-semibold rounded-lg hover:from-teal-600 hover:to-cyan-600 transition-all"
+            >
+              <Plus className="h-5 w-5" />
+              Ajukan KRS
+            </button>
+          ) : (
+            <div className="flex items-center gap-2 px-4 py-2 bg-rose-50 text-rose-700 font-semibold rounded-lg border border-rose-200">
+              <AlertCircle className="h-5 w-5" />
+              Masa Pengisian KRS Ditutup
+            </div>
+          )}
         </div>
 
+        {!isKrsOpen && (
+          <div className="mb-6 rounded-lg bg-orange-50 border border-orange-200 p-4 shadow-sm flex items-start gap-4">
+            <div className="bg-orange-100 p-2 rounded-full mt-0.5">
+              <AlertCircle className="h-5 w-5 text-orange-600" />
+            </div>
+            <div>
+              <h3 className="text-orange-900 font-semibold text-sm">Informasi KRS</h3>
+              <p className="text-orange-800 text-sm mt-1">Saat ini jadwal pengisian Kartu Rencana Studi (KRS) sedang ditutup. Anda hanya dapat melihat histori pengajuan KRS Anda. Silakan hubungi bagian BAAK jika dirasa ada kekeliruan jadwal kalender akademik.</p>
+            </div>
+          </div>
+        )}
+
         {/* Form pengajuan */}
-        {showForm && (
+        {(showForm && isKrsOpen) && (
           <div className="bg-white rounded-xl border border-slate-200 p-6 mb-8 shadow-sm">
             <h2 className="text-xl font-semibold text-slate-900 mb-4">Form Pengajuan KRS</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -321,11 +366,11 @@ export default function KRSPage() {
                   type="text"
                   value={formData.tahunAkademik}
                   disabled
-                  placeholder={tahunAkademikAktif || "Contoh: 2025/2026"}
+                  placeholder="Contoh: 2024/2025"
                   className="w-full px-4 py-2 rounded-lg border border-slate-300 bg-slate-100 text-slate-500 cursor-not-allowed focus:outline-none"
                 />
-                {tahunAkademikAktif && (
-                  <p className="text-xs text-slate-500 mt-1">Otomatis diisi dari sistem: {tahunAkademikAktif}</p>
+                {formData.tahunAkademik && (
+                  <p className="text-xs text-slate-500 mt-1">Berdasarkan pengaturan KRS aktif: {formData.tahunAkademik}</p>
                 )}
               </div>
               <div>
@@ -392,37 +437,77 @@ export default function KRSPage() {
                   </p>
                 </div>
               ) : (
-                <div className="max-h-60 overflow-y-auto border border-slate-300 rounded-lg p-3 space-y-2">
+                <div className="max-h-[500px] overflow-y-auto border border-slate-300 rounded-lg p-3 space-y-4">
                   {displayedMatakuliah.map((mk) => {
                     const isFailedCourse = failedCourses.some(fc => (fc.matakuliah?.id || fc.matakuliah) === mk.id);
+                    const jadwals = mk.jadwals || [];
+
                     return (
-                      <label key={mk.id} className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-all ${formData.matakuliahIds.includes(mk.id) ? 'bg-teal-50 border-teal-200' : 'hover:bg-slate-50 border-transparent'}`}>
-                        <input
-                          type="checkbox"
-                          checked={formData.matakuliahIds.includes(mk.id)}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setFormData({ ...formData, matakuliahIds: [...formData.matakuliahIds, mk.id] });
-                            } else {
-                              setFormData({ ...formData, matakuliahIds: formData.matakuliahIds.filter((id) => id !== mk.id) });
-                            }
-                          }}
-                          className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
-                        />
-                        <div className="flex-1">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <p className="font-semibold text-slate-900">{mk.nama}</p>
-                              <p className="text-xs text-slate-500 font-mono mt-0.5">{mk.kode} • {mk.sks} SKS • Semester {mk.semester || '-'}</p>
-                            </div>
-                            {isFailedCourse && (
-                              <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase tracking-wider border border-orange-200">
-                                Perbaikan Nilai
-                              </span>
-                            )}
+                      <div key={mk.id} className="border border-slate-200 rounded-lg overflow-hidden">
+                        <div className="bg-slate-50 p-3 flex justify-between items-start border-b border-slate-200">
+                          <div>
+                            <p className="font-semibold text-slate-900">{mk.nama}</p>
+                            <p className="text-xs text-slate-500 font-mono mt-0.5">{mk.kode} • {mk.sks} SKS • Semester {mk.semester || '-'}</p>
                           </div>
+                          {isFailedCourse && (
+                            <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-[10px] font-bold rounded-full uppercase tracking-wider border border-orange-200 mt-1">
+                              Perbaikan Nilai
+                            </span>
+                          )}
                         </div>
-                      </label>
+                        <div className="p-2 bg-white">
+                          {jadwals.length === 0 ? (
+                            <p className="text-xs text-slate-500 p-2 italic">Tidak ada jadwal kelas tersedia.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {jadwals.map((j: any) => {
+                                const isChecked = formData.jadwalIds.includes(j.id);
+                                const isPenuh = j.terisi >= (j.kapasitas || 40);
+                                const dosenName = typeof j.dosen === 'object' ? (j.dosen?.nama) : 'TBD';
+
+                                return (
+                                  <label key={j.id} className={`flex items-start gap-3 p-3 border rounded-lg transition-all ${isChecked ? 'bg-teal-50 border-teal-200' : 'hover:bg-slate-50 border-slate-200'} ${isPenuh && !isChecked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+                                    <input
+                                      type="checkbox"
+                                      disabled={isPenuh && !isChecked}
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        if (e.target.checked) {
+                                          // Hanya satu jadwal per matakuliah yang bisa dipilih di frontend
+                                          // Filter out pilihan jadwal lain untuk mk ini
+                                          const otherJadwalsForThisMk = jadwals.map((jx: any) => jx.id).filter((jid: any) => jid !== j.id);
+                                          let updatedJadwals = formData.jadwalIds.filter(id => !otherJadwalsForThisMk.includes(id));
+
+                                          setFormData({
+                                            ...formData,
+                                            jadwalIds: [...updatedJadwals, j.id]
+                                          });
+                                        } else {
+                                          setFormData({
+                                            ...formData,
+                                            jadwalIds: formData.jadwalIds.filter((id) => id !== j.id)
+                                          });
+                                        }
+                                      }}
+                                      className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500 mt-0.5"
+                                    />
+                                    <div className="flex-1 text-sm">
+                                      <div className="flex justify-between items-center mb-1">
+                                        <p className="font-semibold text-slate-800">Kelas {j.kelas || '-'}</p>
+                                        <span className={`text-xs px-2 py-0.5 rounded-full ${isPenuh ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
+                                          {isPenuh ? 'Penuh' : `Sisa ${Math.max(0, (j.kapasitas || 40) - (j.terisi || 0))} kursi`}
+                                        </span>
+                                      </div>
+                                      <p className="text-slate-600">Dosen: {dosenName}</p>
+                                      <p className="text-slate-500 text-xs mt-1 capitalize">{j.hari || '-'}, {j.jamMulai ? j.jamMulai.substring(0, 5) : '-'} - {j.jamSelesai ? j.jamSelesai.substring(0, 5) : '-'} • Ruang: {j.ruangan || 'TBA'}</p>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -481,10 +566,10 @@ export default function KRSPage() {
               <table className="w-full">
                 <thead className="bg-slate-50">
                   <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Mata Kuliah</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Tahun / Semester</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Mata Kuliah / Kelas</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Dosen & Waktu</th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Status</th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Tanggal Pengajuan</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-slate-700 uppercase">Tgl Pengajuan</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -499,9 +584,31 @@ export default function KRSPage() {
                             ? `${(krs.matakuliah as { kode?: string }).kode || ''} • ${(krs.matakuliah as { sks?: number }).sks ?? 0} SKS`
                             : ''}
                         </p>
+                        {krs.jadwal && typeof krs.jadwal === 'object' && (
+                          <div className="mt-1 pt-1 border-t border-slate-100">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800">
+                              Kelas: {(krs.jadwal as any).kelas || '-'}
+                            </span>
+                          </div>
+                        )}
                       </td>
-                      <td className="px-6 py-4 text-slate-700">
-                        {krs.tahunAkademik} / {krs.semester}
+                      <td className="px-6 py-4">
+                        {krs.jadwal && typeof krs.jadwal === 'object' ? (
+                          <div className="text-sm">
+                            <p className="text-slate-800 font-medium">
+                              {typeof (krs.jadwal as any).dosen === 'object' && (krs.jadwal as any).dosen ? ((krs.jadwal as any).dosen?.nama) : 'TBD'}
+                            </p>
+                            <p className="text-slate-500 text-xs mt-0.5 capitalize">
+                              {(krs.jadwal as any).hari || '-'}, {((krs.jadwal as any).jamMulai || '').substring(0, 5)} - {((krs.jadwal as any).jamSelesai || '').substring(0, 5)}
+                            </p>
+                            <p className="text-slate-500 text-xs mt-0.5">
+                              Ruang: {(krs.jadwal as any).ruangan || 'TBA'}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-slate-400 italic">Data jadwal tidak tersedia</span>
+                        )}
+                        <p className="text-xs text-slate-400 mt-2">{krs.tahunAkademik} / {krs.semester}</p>
                       </td>
                       <td className="px-6 py-4">
                         <StatusBadge status={krs.statusKrs} />

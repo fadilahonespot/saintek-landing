@@ -29,11 +29,30 @@ export function getStrapiMediaUrl(path: any): string {
   return mediaPath; // Path lokal
 }
 
+const requestCache = new Map<string, Promise<any>>();
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {},
   token?: string | null
 ): Promise<T> {
+  const method = options.method || 'GET';
+  const fullUrl = `${STRAPI_URL}${endpoint}`;
+
+  // Masukkan opsi body ke dalam key agar tidak salah dedup jika payload berbeda
+  const optionsKey = options.body ? JSON.stringify(options.body) : '';
+  const cacheKey = method === 'GET'
+    ? `${fullUrl}:${token || 'no-token'}:${optionsKey}`
+    : null;
+
+  if (cacheKey) {
+    const cached = requestCache.get(cacheKey);
+    if (cached) {
+      if (isDev) console.log(`[apiRequest] Deduplicated GET ${fullUrl}`);
+      return cached;
+    }
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string>),
@@ -42,48 +61,67 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const fullUrl = `${STRAPI_URL}${endpoint}`;
   if (isDev) {
-    console.log(`[apiRequest] ${options.method || 'GET'} ${fullUrl}`);
+    console.log(`[apiRequest] ${method} ${fullUrl}`);
   }
 
-  const res = await fetch(fullUrl, {
-    ...options,
-    headers,
-  });
+  const fetchPromise = (async () => {
+    try {
+      const res = await fetch(fullUrl, {
+        cache: 'no-store',
+        ...options,
+        headers,
+      });
 
-  if (isDev) {
-    console.log(`[apiRequest] ${res.status} ${res.statusText}`);
-  }
+      if (isDev) {
+        console.log(`[apiRequest] ${res.status} ${res.statusText}`);
+      }
 
-  if (!res.ok) {
-    const errorText = await res.text();
-    if (isDev) console.error(`[apiRequest] Error body:`, errorText);
-    if (res.status === 401) {
-      localStorage.removeItem('siakad_token');
-      localStorage.removeItem('siakad_user');
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('siakad:unauthorized'));
+      if (!res.ok) {
+        const errorText = await res.text();
+        if (isDev) console.error(`[apiRequest] Error body:`, errorText);
+
+        if (res.status === 401) {
+          localStorage.removeItem('siakad_token');
+          localStorage.removeItem('siakad_user');
+          localStorage.removeItem('siakad_role');
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('siakad:unauthorized'));
+          }
+        }
+
+        let error;
+        try {
+          error = JSON.parse(errorText);
+        } catch {
+          error = { message: errorText || 'Request failed' };
+        }
+        throw new Error(error.error?.message || error.message || `HTTP ${res.status}`);
+      }
+
+      const responseText = await res.text();
+      try {
+        const json = JSON.parse(responseText);
+        return json as T;
+      } catch (e) {
+        if (isDev) console.error(`[apiRequest] Parse error:`, e);
+        throw new Error('Invalid JSON response');
+      }
+    } finally {
+      // Simpan di cache selama 2 detik (versi moderat)
+      if (cacheKey) {
+        setTimeout(() => requestCache.delete(cacheKey), 2000);
       }
     }
-    let error;
-    try {
-      error = JSON.parse(errorText);
-    } catch {
-      error = { message: errorText || 'Request failed' };
-    }
-    throw new Error(error.error?.message || error.message || `HTTP ${res.status}`);
+  })();
+
+  if (cacheKey) {
+    requestCache.set(cacheKey, fetchPromise);
   }
 
-  const responseText = await res.text();
-  try {
-    const json = JSON.parse(responseText);
-    return json as T;
-  } catch (e) {
-    if (isDev) console.error(`[apiRequest] Parse error:`, e);
-    throw new Error('Invalid JSON response');
-  }
+  return fetchPromise;
 }
+
 
 // Helper untuk mendapatkan detail mahasiswa lengkap
 export async function getMahasiswaDetail(mahasiswaId: number, token: string): Promise<any> {
@@ -101,7 +139,7 @@ export async function getMahasiswaDetail(mahasiswaId: number, token: string): Pr
 }
 
 // Helper untuk mendapatkan mahasiswa ID dari user
-export async function getMahasiswaByUser(token: string): Promise<{ id: number } | null> {
+export async function getMahasiswaByUser(token: string): Promise<any | null> {
   try {
     // Get user info dari localStorage (sudah ada dari login)
     const storedUser = localStorage.getItem('siakad_user');
@@ -111,24 +149,24 @@ export async function getMahasiswaByUser(token: string): Promise<{ id: number } 
 
     if (user.username) {
       try {
-        const mahasiswaRes = await apiRequest<{ data: { id: number } }>(
+        const mahasiswaRes = await apiRequest<{ data: any }>(
           `/api/siakad/mahasiswa/by-nim/${encodeURIComponent(user.username)}`,
           {},
           token
         );
-        if (mahasiswaRes.data?.id) return { id: mahasiswaRes.data.id };
+        if (mahasiswaRes.data?.id) return mahasiswaRes.data;
       } catch (nimError: any) {
         if (isDev) console.warn('[getMahasiswaByUser] by-nim:', nimError.message);
       }
     }
 
     try {
-      const mahasiswaRes = await apiRequest<{ data: { id: number } }>(
+      const mahasiswaRes = await apiRequest<{ data: any }>(
         '/api/siakad/mahasiswa/me',
         {},
         token
       );
-      if (mahasiswaRes.data?.id) return { id: mahasiswaRes.data.id };
+      if (mahasiswaRes.data?.id) return mahasiswaRes.data;
     } catch (meError: any) {
       if (isDev) console.warn('[getMahasiswaByUser] /me:', meError.message);
     }
@@ -151,14 +189,14 @@ export async function getKRSMahasiswa(mahasiswaId: number, token: string, tahunA
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
-export async function validateKRS(data: { mahasiswaId: number; matakuliahIds: number[]; tahunAkademik: string; semester: string }, token: string) {
+export async function validateKRS(data: { mahasiswaId: number; jadwalIds: number[]; tahunAkademik: string; semester: string }, token: string) {
   return apiRequest<{ data: any }>('/api/siakad/krs/validate', {
     method: 'POST',
     body: JSON.stringify(data),
   }, token);
 }
 
-export async function ajukanKRS(data: { mahasiswaId: number; matakuliahIds: number[]; tahunAkademik: string; semester: string }, token: string) {
+export async function ajukanKRS(data: { mahasiswaId: number; jadwalIds: number[]; tahunAkademik: string; semester: string }, token: string) {
   return apiRequest<{ data: any }>('/api/siakad/krs/ajukan', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -265,6 +303,16 @@ export async function getDeadlineNilaiConfig(token: string, tahunAkademik: strin
   }
 }
 
+export async function getKrsPengaturanConfig(token: string) {
+  try {
+    const res = await apiRequest<{ data: any }>('/api/siakad/config/krs-pengaturan', {}, token);
+    return { data: res.data || res };
+  } catch (error: any) {
+    if (isDev) console.error('[getKrsPengaturanConfig]', error.message);
+    return { data: null };
+  }
+}
+
 
 export async function getAcademicInfo(token: string) {
   try {
@@ -303,7 +351,20 @@ export async function getAcademicInfo(token: string) {
   }
 }
 
+export async function getAgenda(token: string, limit = 5) {
+  try {
+    const response = await apiRequest<{
+      data: Array<{ id: number; title: string; slug: string; description?: string; dateFrom: string; dateTo?: string; location?: string }>;
+    }>(`/api/agenda-items?sort[0]=dateFrom:asc&pagination[limit]=${limit}`, {}, token);
+    return { data: response.data || [] };
+  } catch (error) {
+    console.error('API getAgenda failed:', error);
+    return { data: [] };
+  }
+}
+
 // Pengumuman APIs
+
 export async function getPengumuman(token: string, limit = 20, role?: 'dosen' | 'mahasiswa', page = 1) {
   try {
     // Build query parameters - gunakan format manual untuk nested parameters
@@ -469,11 +530,12 @@ export async function getJadwalDosen(
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
-export async function getKRSByDosenWali(dosenId: number, token: string, tahunAkademik?: string, semester?: string) {
+export async function getKRSByDosenWali(dosenId: number, token: string, tahunAkademik?: string, semester?: string, statusKrs?: string) {
   let url = `/api/siakad/krs/dosen-wali/${dosenId}`;
   const params = new URLSearchParams();
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
   if (semester) params.set('semester', semester);
+  if (statusKrs) params.set('statusKrs', statusKrs);
   if (params.toString()) url += `?${params.toString()}`;
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
@@ -562,14 +624,51 @@ export async function getBimbinganByMahasiswa(mahasiswaId: number, token: string
   );
 }
 
+
+
 export async function createBimbingan(
   token: string,
-  data: { dosenId: number; mahasiswaId: number; tanggal: string; catatan: string }
+  data: {
+    dosenId: number;
+    mahasiswaId: number;
+    tanggal: string;
+    topikBimbingan?: string;
+    subjek: string;
+    catatan: string;
+    fileLampiran?: number[]; // Strapi media IDs
+  }
 ) {
   return apiRequest<{ data: any }>('/api/siakad/bimbingan', {
     method: 'POST',
     body: JSON.stringify(data),
   }, token);
+}
+
+export async function updateBimbingan(
+  token: string,
+  id: number,
+  data: {
+    tanggal?: string;
+    topikBimbingan?: string;
+    subjek?: string;
+    catatan?: string;
+    balasanDosen?: string;
+    statusPengajuan?: string;
+    fileBalasan?: number[];
+  }
+) {
+  return apiRequest<{ data: any }>(`/api/siakad/bimbingan/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }, token);
+}
+
+export async function deleteBimbingan(token: string, id: number) {
+  return apiRequest<{ data: { ok: boolean }; message: string }>(
+    `/api/siakad/bimbingan/${id}`,
+    { method: 'DELETE' },
+    token
+  );
 }
 
 export async function getMahasiswaPerMatakuliah(
@@ -712,14 +811,16 @@ export async function createMateriAjar(
     jadwalId: number;
     jenis: string;
     judul: string;
-    deskripsi?: string;
-    pertemuanKe?: number;
-    tanggal?: string;
-    link?: string;
-    fileId?: number;
-    videoUrl?: string;
-    embedCode?: string;
-    tampilkanKeMahasiswa?: boolean;
+    deskripsi?: string | null;
+    pertemuanKe?: number | null;
+    tanggal?: string | null;
+    deadline?: string | null;
+    link?: string | null;
+    fileId?: number | null;
+    videoUrl?: string | null;
+    embedCode?: string | null;
+    questions?: any;
+    maxAttempts?: number | null;
   }
 ) {
   return apiRequest<{ data: any; message: string }>(`/api/siakad/dosen/${dosenId}/materi-ajar`, {
@@ -735,14 +836,16 @@ export async function updateMateriAjar(
   data: {
     jenis?: string;
     judul?: string;
-    deskripsi?: string;
-    pertemuanKe?: number;
-    tanggal?: string;
-    link?: string;
+    deskripsi?: string | null;
+    pertemuanKe?: number | null;
+    tanggal?: string | null;
+    deadline?: string | null;
+    link?: string | null;
     fileId?: number | null;
-    videoUrl?: string;
-    embedCode?: string;
-    tampilkanKeMahasiswa?: boolean;
+    videoUrl?: string | null;
+    embedCode?: string | null;
+    questions?: any;
+    maxAttempts?: number | null;
   }
 ) {
   return apiRequest<{ data: any; message: string }>(
@@ -995,6 +1098,27 @@ export async function logMateriAjarDownload(
 export async function getMateriAjarDownloadedIds(mahasiswaId: number, token: string) {
   return apiRequest<{ data: number[] }>(
     `/api/siakad/mahasiswa/${mahasiswaId}/materi-ajar/downloaded-ids`,
+    {},
+    token
+  );
+}
+
+export async function submitQuiz(
+  mahasiswaId: number,
+  materiAjarId: number,
+  token: string,
+  data: { answers: { questionId: number; selectedOption: number }[]; timeSpent: number }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/kuis/${materiAjarId}/submit`,
+    { method: 'POST', body: JSON.stringify(data) },
+    token
+  );
+}
+
+export async function getMyQuizSubmission(mahasiswaId: number, materiAjarId: number, token: string) {
+  return apiRequest<{ data: any | null }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/kuis/${materiAjarId}`,
     {},
     token
   );
@@ -1257,4 +1381,117 @@ export async function createArticleComment(
       },
     }),
   }, token);
+}
+
+// Tugas Submission
+export async function submitTugas(
+  mahasiswaId: string,
+  materiAjarId: string,
+  token: string,
+  data: { link?: string; catatan?: string; fileId?: number }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/tugas/${materiAjarId}/submit`,
+    {
+      method: 'POST',
+      body: JSON.stringify(data),
+    },
+    token
+  );
+}
+
+export async function getMyTugasSubmission(
+  mahasiswaId: string,
+  materiAjarId: string,
+  token: string
+) {
+  return apiRequest<{ data: any }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/tugas/${materiAjarId}`,
+    {},
+    token
+  );
+}
+
+export async function listMyTugasSubmissions(
+  mahasiswaId: string,
+  token: string
+) {
+  return apiRequest<{ data: any[] }>(
+    `/api/siakad/mahasiswa/${mahasiswaId}/tugas-submissions`,
+    {},
+    token
+  );
+}
+
+export async function getTugasSubmissions(
+  dosenId: string,
+  materiAjarId: string,
+  token: string
+) {
+  return apiRequest<{ data: any[] }>(
+    `/api/siakad/dosen/${dosenId}/materi-ajar/${materiAjarId}/submissions`,
+    {},
+    token
+  );
+}
+
+export async function gradeTugasSubmission(
+  dosenId: string,
+  submissionId: string,
+  token: string,
+  data: { nilai: number; umpanBalik?: string }
+) {
+  return apiRequest<{ data: any; message: string }>(
+    `/api/siakad/dosen/${dosenId}/tugas-submission/${submissionId}/grade`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    },
+    token
+  );
+}
+export async function getQuizSubmissions(
+  dosenId: string,
+  materiAjarId: string,
+  token: string
+) {
+  return apiRequest<{ data: any[] }>(
+    `/api/siakad/dosen/${dosenId}/materi-ajar/${materiAjarId}/quiz-submissions`,
+    {},
+    token
+  );
+}
+
+// ==========================================
+// INTEGRASI API HARI LIBUR NASIONAL
+// Gunakan layanan pihak ketiga (libur.deno.dev)
+// ==========================================
+
+export async function cekHariLiburHariIni() {
+  try {
+    const res = await fetch('https://libur.deno.dev/api/today');
+    if (!res.ok) return { is_holiday: false, holiday_list: [] };
+    return await res.json() as { date: string, is_holiday: boolean, holiday_list: string[] };
+  } catch (error) {
+    console.error('API Hari Libur gagal:', error);
+    return { is_holiday: false, holiday_list: [] };
+  }
+}
+
+export async function getDaftarHariLibur(tahun?: number, bulan?: number) {
+  try {
+    const params = new URLSearchParams();
+    if (tahun) params.append('year', tahun.toString());
+    if (bulan) params.append('month', bulan.toString());
+
+    const url = `https://libur.deno.dev/api${params.toString() ? '?' + params.toString() : ''}`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+
+    // Asumsi balasan berupa array object { date, name }
+    return await res.json() as { date: string, name: string }[];
+  } catch (error) {
+    console.error('API Daftar Hari Libur gagal:', error);
+    return [];
+  }
 }

@@ -66,9 +66,11 @@ export default function DosenPengumumanPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Pengumuman</h1>
-        <p className="text-slate-600 mt-2">Informasi dan pengumuman penting</p>
+      <div className="mb-10">
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Info <span className="text-teal-600">Pengumuman</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">Dapatkan informasi terbaru seputar kegiatan akademik USM</p>
       </div>
 
       <div className="mb-6">

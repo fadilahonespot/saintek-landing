@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, FormEvent } from 'react';
+import { useState, useEffect, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../contexts/AuthContext';
-import { getDosenByNidn } from '../lib/api';
-import { GraduationCap, LogIn, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { getDosenByNidn, getAcademicInfo, getStrapiMediaUrl } from '../lib/api';
+import { GraduationCap, LogIn, AlertCircle, Eye, EyeOff, Building2 } from 'lucide-react';
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState('');
@@ -13,8 +13,18 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const { login } = useAuth();
   const router = useRouter();
+
+  useEffect(() => {
+    // Fetch academic info for branding
+    getAcademicInfo('').then(res => {
+      if (res.data) setAcademicInfo(res.data);
+    }).catch(() => {
+      // Use fallback if API fails
+    });
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -38,6 +48,9 @@ export default function LoginPage() {
     }
   };
 
+  const campusLogo = academicInfo?.logo ? getStrapiMediaUrl(academicInfo.logo) : academicInfo?.logoUrl;
+  const campusName = academicInfo?.namaKampus || 'Portal SIAKAD';
+
   return (
     <div className="min-h-screen flex items-center justify-center login-tech-campus-bg px-4 overflow-hidden relative">
       {/* Campus building background - subtle layer */}
@@ -50,11 +63,17 @@ export default function LoginPage() {
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-slate-200">
           {/* Header */}
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 mb-4">
-              <GraduationCap className="h-8 w-8 text-white" />
+            <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white shadow-sm border border-slate-100 mb-4 p-2">
+              {campusLogo ? (
+                <img src={campusLogo} alt={campusName} className="w-full h-full object-contain" />
+              ) : (
+                <div className="w-full h-full rounded-xl bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center">
+                  <GraduationCap className="h-10 w-10 text-white" />
+                </div>
+              )}
             </div>
-            <h1 className="text-2xl font-bold text-slate-900">Portal SIAKAD</h1>
-            <p className="text-slate-600 mt-2">Masuk dengan NIM/NIDN dan password Anda</p>
+            <h1 className="text-2xl font-bold text-slate-900">{campusName}</h1>
+            <p className="text-slate-600 mt-2">Sistem Informasi Akademik Terpadu</p>
           </div>
 
           {/* Error message */}

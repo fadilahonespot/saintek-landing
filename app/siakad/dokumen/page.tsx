@@ -25,36 +25,12 @@ export default function DokumenPage() {
           return;
         }
         setMahasiswaId(mhs.id);
+        setMahasiswa(mhs);
 
-        // Load detail mahasiswa
-        const storedUser = localStorage.getItem('siakad_user');
-        if (storedUser) {
-          const userData = JSON.parse(storedUser);
-          try {
-            const [mahasiswaRes, infoRes] = await Promise.all([
-              fetch(
-                `${process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337'}/api/siakad/mahasiswa/by-nim/${encodeURIComponent(userData.username)}`,
-                {
-                  headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                  },
-                }
-              ),
-              getAcademicInfo(token)
-            ]);
-
-            if (mahasiswaRes.ok) {
-              const data = await mahasiswaRes.json();
-              setMahasiswa(data.data);
-            }
-            if (infoRes.data) {
-              setAcademicInfo(infoRes.data);
-            }
-          } catch (err) {
-            console.error('Error loading data detail:', err);
-          }
-        }
+        // Load academic info secara paralel
+        getAcademicInfo(token).then(res => {
+          if (res.data) setAcademicInfo(res.data);
+        }).catch(() => { });
       } catch (error) {
         console.error('Error loading data:', error);
       } finally {
@@ -561,9 +537,11 @@ export default function DokumenPage() {
 
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Download Dokumen</h1>
-        <p className="text-slate-600 mt-2">Unduh dokumen akademik Anda</p>
+      <div className="mb-10">
+        <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+          Download <span className="text-teal-600">Dokumen</span>
+        </h1>
+        <p className="text-lg text-slate-500 font-medium mt-2">Unduh berkas administrasi dan hasil studi Anda</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { getDosenByNidn } from '../lib/api';
 
@@ -66,11 +66,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('siakad_user');
       }
     }
-    // Jika sudah ada siakad_role, langsung selesai loading
-    if (typeof window !== 'undefined' && localStorage.getItem('siakad_role')) {
+
+    // Finalize loading if no token found or everything loaded
+    if (!storedToken || !storedUser) {
       setIsLoading(false);
-    } else if (!storedToken || !storedUser) {
-      setIsLoading(false);
+    } else if (typeof window !== 'undefined' && localStorage.getItem('siakad_role')) {
+      // Small delay to ensure state updates (setUser, setToken) are processed
+      // before setIsLoading(false) triggers PortalLayout's redirect check.
+      const timer = setTimeout(() => setIsLoading(false), 50);
+      return () => clearTimeout(timer);
     }
   }, []);
 
@@ -134,23 +138,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           errorMsg = data.message;
         }
 
-        // Berikan hint yang lebih spesifik berdasarkan error
-        let hint = '';
+        // Pesan error yang lebih ramah pengguna
         if (res.status === 400) {
-          if (errorMsg.includes('Invalid identifier') || errorMsg.includes('Invalid credentials') || errorMsg.includes('identifier')) {
-            hint = ' Pastikan NIM/email dan password sudah benar. Cek di Strapi Admin apakah user sudah confirmed dan tidak blocked.';
-          } else if (errorMsg.includes('password')) {
-            hint = ' Password tidak sesuai. Pastikan password sudah di-reset dengan benar di Strapi Admin.';
+          if (errorMsg.includes('Invalid identifier') || errorMsg.includes('Invalid credentials') || errorMsg.includes('identifier') || errorMsg.includes('password')) {
+            errorMsg = 'NIM/NIDN atau password yang Anda masukkan salah. Silakan coba lagi.';
           } else {
-            hint = ` (Status: ${res.status})`;
+            errorMsg = `Gagal masuk. Periksa kembali data yang dimasukkan.`;
           }
         } else if (res.status === 403) {
-          hint = ' User mungkin diblokir atau tidak memiliki akses.';
+          errorMsg = 'Akun Anda belum aktif atau sedang tidak dapat diakses. Silakan hubungi Admin.';
         } else if (res.status === 429) {
-          hint = ' Terlalu banyak percobaan login. Tunggu beberapa saat.';
+          errorMsg = 'Terlalu banyak percobaan login. Harap tunggu beberapa saat sebelum mencoba kembali.';
         }
 
-        return { success: false, error: errorMsg + hint };
+        return { success: false, error: errorMsg };
       }
 
       const { jwt, user: userData } = data;

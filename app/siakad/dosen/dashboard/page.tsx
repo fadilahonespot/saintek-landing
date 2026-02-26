@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getJadwalDosen, getKRSByDosenWali, getStatistikDosen, getDosenArticlesStats } from '../../lib/api';
-import { Calendar, ClipboardCheck, User, Bell, BookOpen, Users, CheckCircle, XCircle, BookMarked, FileCheck, FileText, ClipboardList, FolderOpen, BarChart3, PenTool, MessageSquare, Eye } from 'lucide-react';
+import { getDosenByNidn, getJadwalDosen, getKRSByDosenWali, getStatistikDosen, getDosenArticlesStats, getAcademicInfo, getStrapiMediaUrl, getPengumuman, getAgenda, getArticles, cekHariLiburHariIni } from '../../lib/api';
+import { Calendar, ClipboardCheck, User, Bell, BookOpen, Users, CheckCircle, XCircle, BookMarked, FileCheck, FileText, ClipboardList, FolderOpen, BarChart3, PenTool, MessageSquare, Eye, GraduationCap, CalendarDays, MapPin, PartyPopper } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../../components/Toast';
+
+import { SkeletonPage } from '../../components/SkeletonLoader';
+import AnnouncementCarousel from '../../components/AnnouncementCarousel';
 
 export default function DosenDashboardPage() {
   const { user, token } = useAuth();
@@ -20,13 +23,30 @@ export default function DosenDashboardPage() {
     krsDitolak: number;
   } | null>(null);
   const [blogStats, setBlogStats] = useState({ total: 0, comments: 0, views: 0 });
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
+  const [pengumuman, setPengumuman] = useState<any[]>([]);
+  const [agendaTerbaru, setAgendaTerbaru] = useState<any[]>([]);
+  const [artikelTerbaru, setArtikelTerbaru] = useState<any[]>([]);
+  const [isHolidayInfo, setIsHolidayInfo] = useState<{ is_holiday: boolean; holiday_list: string[] } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingPengumuman, setLoadingPengumuman] = useState(true);
+  const [loadingAgenda, setLoadingAgenda] = useState(true);
+  const [loadingArtikel, setLoadingArtikel] = useState(true);
 
   useEffect(() => {
     async function loadData() {
       if (!token || !user?.username) return;
 
       try {
+        // Load branding & holiday
+        Promise.all([
+          getAcademicInfo(token).catch(() => ({ data: null })),
+          cekHariLiburHariIni().catch(() => ({ is_holiday: false, holiday_list: [] }))
+        ]).then(([academicRes, holidayRes]) => {
+          if (academicRes.data) setAcademicInfo(academicRes.data);
+          if (holidayRes) setIsHolidayInfo(holidayRes);
+        });
+
         const d = await getDosenByNidn(user.username, token);
         if (!d) {
           setLoading(false);
@@ -34,20 +54,32 @@ export default function DosenDashboardPage() {
         }
         setDosen(d);
 
-        const [jadwalRes, krsRes, statRes, blogRes] = await Promise.all([
+        setLoadingPengumuman(true);
+        setLoadingAgenda(true);
+        setLoadingArtikel(true);
+        const [jadwalRes, krsRes, statRes, blogRes, pengumumanRes, agendaRes, articlesRes] = await Promise.all([
           getJadwalDosen(d.id, token).catch(() => ({ data: [] })),
           getKRSByDosenWali(d.id, token).catch(() => ({ data: [] })),
           getStatistikDosen(d.id, token).catch(() => null),
           getDosenArticlesStats(token, d.nidn).catch(() => ({ total: 0, comments: 0, views: 0 })),
+          getPengumuman(token, 5, 'dosen').catch(() => ({ data: [] })),
+          getAgenda(token, 5).catch(() => ({ data: [] })),
+          getArticles(token, { pageSize: 5, status: 'published' }).catch(() => ({ data: [] })),
         ]);
         setTotalJadwal(jadwalRes.data?.length ?? 0);
         setTotalKRSPending(krsRes.data?.length ?? 0);
         if (statRes?.data) setStatistik(statRes.data);
         if (blogRes) setBlogStats(blogRes);
+        setPengumuman(pengumumanRes.data || []);
+        setAgendaTerbaru(agendaRes.data || []);
+        setArtikelTerbaru(articlesRes.data || []);
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data dashboard', 'error');
       } finally {
         setLoading(false);
+        setLoadingPengumuman(false);
+        setLoadingAgenda(false);
+        setLoadingArtikel(false);
       }
     }
 
@@ -56,11 +88,8 @@ export default function DosenDashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">Memuat data...</p>
-        </div>
+      <div className="p-4 md:p-8">
+        <SkeletonPage />
       </div>
     );
   }
@@ -128,17 +157,44 @@ export default function DosenDashboardPage() {
     },
   ];
 
+  const campusLogo = academicInfo?.logo ? getStrapiMediaUrl(academicInfo.logo) : academicInfo?.logoUrl;
+  const campusName = academicInfo?.namaKampus || 'SIAKAD';
+
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">Dashboard Dosen</h1>
-        <p className="text-slate-600 mt-2">
-          Selamat datang, <span className="font-medium">{dosen?.nama || user?.username}</span>
-        </p>
-        {dosen?.nidn && (
-          <p className="text-sm text-slate-500 mt-1">NIDN: {dosen.nidn}</p>
-        )}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
+        <div>
+          <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+            Panel <span className="text-teal-600">Dosen</span>
+          </h1>
+          <p className="text-lg text-slate-500 font-medium mt-1">
+            Selamat datang kembali, <span className="text-slate-900 font-bold">{dosen?.nama || user?.username}</span>
+          </p>
+          {dosen?.nidn && (
+            <p className="text-xs text-slate-400 mt-1 font-mono uppercase tracking-wider">NIDN: {dosen.nidn}</p>
+          )}
+        </div>
       </div>
+
+      {/* Announcement Carousel Banner */}
+      <div className="mb-8">
+        <AnnouncementCarousel announcements={pengumuman} loading={loadingPengumuman} />
+      </div>
+
+      {/* Holiday Alert */}
+      {isHolidayInfo?.is_holiday && (
+        <div className="mb-8 p-6 rounded-xl border border-rose-200 bg-rose-50 flex items-center gap-6 shadow-sm">
+          <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm flex-shrink-0">
+            <PartyPopper className="h-8 w-8 text-rose-500" />
+          </div>
+          <div>
+            <h3 className="text-xl font-bold text-rose-900 mb-1">Libur Nasional: {isHolidayInfo.holiday_list.join(', ')}</h3>
+            <p className="text-rose-700 font-medium">
+              Seluruh kegiatan mengajar dan perkuliahan hari ini ditiadakan.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="mb-6">
         <h2 className="text-lg font-semibold text-slate-900 mb-3">Statistik</h2>
@@ -162,6 +218,129 @@ export default function DosenDashboardPage() {
               <div key={i}>{content}</div>
             );
           })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        {/* Agenda Kegiatan */}
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-slate-900">Agenda Kegiatan</h2>
+            <CalendarDays className="h-5 w-5 text-slate-400" />
+          </div>
+          {loadingAgenda ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="p-3 rounded-lg border border-slate-200 animate-pulse">
+                  <div className="h-5 bg-slate-200 rounded w-3/4 mb-2" />
+                  <div className="h-4 bg-slate-200 rounded w-full mb-1" />
+                </div>
+              ))}
+            </div>
+          ) : agendaTerbaru.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-sm">
+              Belum ada agenda kegiatan
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {agendaTerbaru.map((agenda: any) => {
+                const title = agenda.title || 'Tanpa judul';
+                return (
+                  <Link
+                    key={agenda.id}
+                    href={agenda.slug ? `/agenda/${agenda.slug}` : '/agenda'}
+                    className="block p-3 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-slate-50 transition-colors"
+                  >
+                    <h3 className="font-medium text-slate-900 line-clamp-2 mb-1">{title}</h3>
+                    {agenda.location && (
+                      <p className="text-sm text-slate-600 mb-1 flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> {agenda.location}
+                      </p>
+                    )}
+                    {agenda.dateFrom && (
+                      <p className="text-xs text-teal-600 font-medium flex items-center gap-1">
+                        <CalendarDays className="h-3 w-3" />
+                        {new Date(agenda.dateFrom).toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </p>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Artikel Pribadi Terbaru */}
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-slate-900">Artikel Blog Terkini</h2>
+            <PenTool className="h-5 w-5 text-slate-400" />
+          </div>
+          {loadingArtikel ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="p-3 rounded-lg border border-slate-200 animate-pulse">
+                  <div className="h-5 bg-slate-200 rounded w-3/4 mb-2" />
+                  <div className="h-4 bg-slate-200 rounded w-full mb-1" />
+                </div>
+              ))}
+            </div>
+          ) : artikelTerbaru.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-sm">
+              Belum ada artikel blog
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {artikelTerbaru.map((art: any) => {
+                const title = art.title || 'Tanpa judul';
+                // Jika ingin menampilkan nama penulisnya, kita bisa menggunakan art.author
+                const authorStr = typeof art.author === 'string' ? art.author : art.author?.name || '';
+                return (
+                  <Link
+                    key={art.id}
+                    href={art.slug ? `/blog/${art.slug}` : '/blog'}
+                    className="block p-3 rounded-lg border border-slate-200 hover:border-teal-300 hover:bg-slate-50 transition-colors"
+                  >
+                    <h3 className="font-medium text-slate-900 line-clamp-2 mb-1">{title}</h3>
+                    {art.publishedAt && (
+                      <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                        <CalendarDays className="h-3 w-3" />
+                        <span>
+                          {new Date(art.publishedAt).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </span>
+                        {authorStr && (
+                          <>
+                            <span className="mx-1">•</span>
+                            <span className="truncate max-w-[120px]" title={authorStr.replace('dosen:', '')}>
+                              {authorStr.replace('dosen:', '')}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+          <div className="mt-4 pt-4 border-t border-slate-200">
+            <Link
+              href="/blog"
+              className="text-sm text-teal-600 hover:underline font-medium"
+            >
+              Lihat semua artikel blog →
+            </Link>
+          </div>
         </div>
       </div>
 

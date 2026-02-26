@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { GraduationCap, LayoutDashboard, BookOpen, FileText, LogOut, User, Calendar, Bell, Download, Menu, X, ClipboardCheck, Users, BookMarked, FileCheck, ClipboardList, BarChart3, FolderOpen, Folder, Clipboard } from 'lucide-react';
+import { GraduationCap, LayoutDashboard, BookOpen, FileText, LogOut, User, Calendar, Bell, Download, Menu, X, ClipboardCheck, Users, BookMarked, FileCheck, ClipboardList, BarChart3, FolderOpen, Folder, Clipboard, Info } from 'lucide-react';
 import Link from 'next/link';
 import NotificationsDropdown from './components/NotificationsDropdown';
 import Toast from './components/Toast';
@@ -39,11 +39,23 @@ const DOSEN_NAV = [
   { href: '/siakad/dosen/profile', icon: User, label: 'Profil' },
 ];
 
+import { getAcademicInfo, getStrapiMediaUrl } from './lib/api';
+
 function PortalLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout, isLoading, isDosen } = useAuth();
+  const { user, logout, isLoading, isDosen, token } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    getAcademicInfo(token)
+      .then((res) => {
+        if (res.data) setAcademicInfo(res.data);
+      })
+      .catch(() => { });
+  }, [token]);
 
   const isPublicPage = pathname === '/siakad/login' || pathname === '/siakad/lupa-password';
   const isDosenArea = pathname?.startsWith('/siakad/dosen');
@@ -57,8 +69,10 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoading || !user || isPublicPage) return;
 
-    if (isDosen && !isDosenArea) {
-      // Dosen berada di area mahasiswa, pindahkan ke area dosen
+    const isSharedPage = pathname === '/siakad/about';
+
+    if (isDosen && !isDosenArea && !isSharedPage) {
+      // Dosen berada di area mahasiswa, pindahkan ke area dosen (kecuali halaman shared)
       router.replace('/siakad/dosen/dashboard');
     } else if (!isDosen && isDosenArea) {
       // Mahasiswa berada di area dosen, pindahkan ke area mahasiswa
@@ -94,16 +108,25 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
 
   const closeSidebar = () => setSidebarOpen(false);
 
+  const campusLogo = academicInfo?.logo ? getStrapiMediaUrl(academicInfo.logo) : academicInfo?.logoUrl;
+  const campusName = academicInfo?.namaKampus || 'SIAKAD';
+
   const sidebarContent = (
     <>
       <div className="p-6 border-b border-slate-200 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center">
-            <GraduationCap className="h-6 w-6 text-white" />
+          <div className="w-10 h-10 rounded-lg bg-white border border-slate-100 flex items-center justify-center p-1 shadow-sm shrink-0">
+            {campusLogo ? (
+              <img src={campusLogo} alt={campusName} className="w-full h-full object-contain" />
+            ) : (
+              <div className="w-full h-full rounded bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center">
+                <GraduationCap className="h-5 w-5 text-white" />
+              </div>
+            )}
           </div>
-          <div>
-            <h1 className="font-bold text-slate-900">SIAKAD</h1>
-            <p className="text-xs text-slate-500">{isDosenArea ? 'Portal Dosen' : 'Portal Mahasiswa'}</p>
+          <div className="min-w-0">
+            <h1 className="font-bold text-slate-900 truncate">{campusName}</h1>
+            <p className="text-[10px] font-semibold text-teal-600 uppercase tracking-wider">{isDosenArea ? 'Portal Dosen' : 'Portal Mahasiswa'}</p>
           </div>
         </div>
         <button
@@ -140,7 +163,7 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
         </ul>
       </nav>
       <div className="p-4 border-t border-slate-200">
-        <div className="flex items-center gap-3 mb-3 px-4 py-2 rounded-lg bg-slate-50">
+        <div className="flex items-center gap-3 mb-2 px-4 py-2 rounded-lg bg-slate-50">
           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center">
             <User className="h-4 w-4 text-white" />
           </div>
@@ -149,6 +172,15 @@ function PortalLayout({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>
         </div>
+        <Link
+          href="/siakad/about"
+          onClick={closeSidebar}
+          className={`flex items-center gap-3 px-4 py-2 rounded-lg transition-colors mb-1 ${pathname === '/siakad/about' ? 'bg-teal-50 text-teal-700 font-medium' : 'text-slate-700 hover:bg-slate-50'
+            }`}
+        >
+          <Info className="h-5 w-5" />
+          <span>Tentang Aplikasi</span>
+        </Link>
         <button
           onClick={() => { handleLogout(); closeSidebar(); }}
           className="w-full flex items-center gap-3 px-4 py-2 rounded-lg text-slate-700 hover:bg-red-50 hover:text-red-600 transition-colors"
