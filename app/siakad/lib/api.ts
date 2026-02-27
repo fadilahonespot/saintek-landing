@@ -821,6 +821,7 @@ export async function createMateriAjar(
     embedCode?: string | null;
     questions?: any;
     maxAttempts?: number | null;
+    quizDuration?: number | null;
   }
 ) {
   return apiRequest<{ data: any; message: string }>(`/api/siakad/dosen/${dosenId}/materi-ajar`, {
@@ -846,6 +847,7 @@ export async function updateMateriAjar(
     embedCode?: string | null;
     questions?: any;
     maxAttempts?: number | null;
+    quizDuration?: number | null;
   }
 ) {
   return apiRequest<{ data: any; message: string }>(

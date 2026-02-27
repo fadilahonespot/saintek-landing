@@ -54,6 +54,7 @@ export default function DosenMateriAjarPage() {
     embedCode: '',
     questions: '',
     maxAttempts: '',
+    quizDuration: '',
   });
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -237,7 +238,7 @@ export default function DosenMateriAjarPage() {
   }, [searchParams, list]);
 
   const resetForm = () => {
-    setForm({ jenis: 'materi', judul: '', deskripsi: '', pertemuanKe: '', tanggal: '', deadline: '', link: '', videoUrl: '', embedCode: '', questions: '', maxAttempts: '' });
+    setForm({ jenis: 'materi', judul: '', deskripsi: '', pertemuanKe: '', tanggal: '', deadline: '', link: '', videoUrl: '', embedCode: '', questions: '', maxAttempts: '', quizDuration: '' });
     setFile(null);
     setEditingItem(null);
   };
@@ -257,6 +258,7 @@ export default function DosenMateriAjarPage() {
       embedCode: item.embedCode || '',
       questions: item.questions ? (typeof item.questions === 'string' ? item.questions : JSON.stringify(item.questions, null, 2)) : '',
       maxAttempts: item.maxAttempts != null ? String(item.maxAttempts) : '',
+      quizDuration: item.quizDuration != null ? String(item.quizDuration) : '',
     });
     setFile(null);
     if (jadwalId) setSelectedJadwalId(String(jadwalId));
@@ -347,6 +349,7 @@ export default function DosenMateriAjarPage() {
           embedCode: form.embedCode.trim() || null,
           questions: parsedQuestions,
           maxAttempts: form.maxAttempts !== '' ? Number(form.maxAttempts) : null,
+          quizDuration: form.quizDuration !== '' ? Number(form.quizDuration) : null,
         });
         showToast('Materi ajar berhasil diperbarui', 'success');
         resetForm();
@@ -372,6 +375,7 @@ export default function DosenMateriAjarPage() {
           embedCode: form.embedCode.trim() || null,
           questions: parsedQuestions,
           maxAttempts: form.maxAttempts !== '' ? Number(form.maxAttempts) : null,
+          quizDuration: form.quizDuration !== '' ? Number(form.quizDuration) : null,
         });
         showToast('Materi ajar berhasil ditambahkan', 'success');
         resetForm();
@@ -607,19 +611,34 @@ export default function DosenMateriAjarPage() {
                   </div>
                 )}
                 {form.jenis === 'kuis' && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Batas Maksimal Percobaan
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={form.maxAttempts}
-                      onChange={(e) => setForm((f) => ({ ...f, maxAttempts: e.target.value }))}
-                      placeholder="Misal: 1, 2, atau 3. Kosongkan jika tanpa batas"
-                      className="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        Batas Maksimal Percobaan
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={form.maxAttempts}
+                        onChange={(e) => setForm((f) => ({ ...f, maxAttempts: e.target.value }))}
+                        placeholder="Misal: 1, 2, atau 3. Kosongkan jika tanpa batas"
+                        className="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        Durasi Pengerjaan (Menit)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={form.quizDuration}
+                        onChange={(e) => setForm((f) => ({ ...f, quizDuration: e.target.value }))}
+                        placeholder="Durasi waktu kuis (misalnya 60). Kosongkan jika tanpa batas waktu"
+                        className="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
+                      />
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -875,256 +894,269 @@ export default function DosenMateriAjarPage() {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        </div >
+      )
+      }
 
-      {loading && (
-        <div className="flex justify-center py-20">
-          <Loader2 className="h-10 w-10 animate-spin text-teal-600" />
-        </div>
-      )}
-
-      {!loading && list.length === 0 && (
-        <div className="rounded-3xl bg-white/80 backdrop-blur shadow-sm ring-1 ring-slate-200/60 p-20 text-center">
-          <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-slate-100 to-slate-50 flex items-center justify-center mx-auto mb-6 ring-1 ring-slate-200/50">
-            <FileText className="h-12 w-12 text-slate-300" />
+      {
+        loading && (
+          <div className="flex justify-center py-20">
+            <Loader2 className="h-10 w-10 animate-spin text-teal-600" />
           </div>
-          <p className="text-slate-600 font-bold text-lg max-w-md mx-auto leading-relaxed">
-            {selectedJadwalId ? 'Belum ada RPS/materi/tugas untuk kelas ini. Klik tombol "Tambah" di atas untuk memulai.' : 'Silakan pilih kelas terlebih dahulu untuk mengelola materi ajar.'}
-          </p>
-        </div>
-      )}
+        )
+      }
 
-      {!loading && list.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between px-2 mb-2">
-            <h2 className="font-bold text-slate-700 uppercase tracking-widest text-xs">Kelola Materi Ajar ({list.length})</h2>
+      {
+        !loading && list.length === 0 && (
+          <div className="rounded-3xl bg-white/80 backdrop-blur shadow-sm ring-1 ring-slate-200/60 p-20 text-center">
+            <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-slate-100 to-slate-50 flex items-center justify-center mx-auto mb-6 ring-1 ring-slate-200/50">
+              <FileText className="h-12 w-12 text-slate-300" />
+            </div>
+            <p className="text-slate-600 font-bold text-lg max-w-md mx-auto leading-relaxed">
+              {selectedJadwalId ? 'Belum ada RPS/materi/tugas untuk kelas ini. Klik tombol "Tambah" di atas untuk memulai.' : 'Silakan pilih kelas terlebih dahulu untuk mengelola materi ajar.'}
+            </p>
           </div>
-          <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
-            {list.map((item: any) => {
-              const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
-              const linkUrl = item.link || fileUrl;
-              const stats = statsMap[item.id];
-              const commentCount = stats?.commentCount ?? 0;
-              const deadlineDate = item.deadline ? new Date(item.deadline) : null;
-              const isOverdue = item.jenis === 'tugas' && deadlineDate && deadlineDate < new Date();
-              const releaseDate = item.tanggal ? new Date(item.tanggal) : null;
-              const isPublished = !releaseDate || releaseDate <= new Date();
+        )
+      }
 
-              return (
-                <div
-                  key={item.id}
-                  className={`group/item p-4 sm:p-6 transition-all hover:bg-slate-50/50 flex flex-col lg:flex-row gap-5 lg:items-center ${isOverdue ? 'bg-rose-50/20' : ''}`}
-                >
-                  {/* Type & Meeting */}
-                  <div className="flex items-center gap-4 lg:w-48 shrink-0">
-                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover/item:scale-105 duration-300 ${item.jenis === 'tugas' ? 'bg-violet-50 text-violet-600 ring-1 ring-violet-200/50' :
-                      item.jenis === 'rps' ? 'bg-teal-50 text-teal-600 ring-1 ring-teal-200/50' :
-                        item.jenis === 'kuis' ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/50' :
-                          'bg-blue-50 text-blue-600 ring-1 ring-blue-200/50'
-                      }`}>
-                      {item.jenis === 'kuis' ? <Gamepad2 className="h-7 w-7" /> : <FileText className="h-7 w-7" />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-tight">PERT.</span>
-                        <span className="text-sm font-black text-slate-700">{item.pertemuanKe ?? '-'}</span>
-                      </div>
-                      <div className="flex flex-col gap-1 mt-1">
-                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider w-fit ${item.jenis === 'tugas' ? 'bg-violet-100 text-violet-700' :
-                          item.jenis === 'rps' ? 'bg-teal-100 text-teal-700' :
-                            item.jenis === 'kuis' ? 'bg-rose-100 text-rose-700' :
-                              'bg-blue-100 text-blue-700'
-                          }`}>
-                          {jenisLabel[item.jenis] || item.jenis}
-                        </span>
-                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider w-fit ${isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
-                          }`}>
-                          {isPublished ? 'Terbit' : 'Belum Terbit'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+      {
+        !loading && list.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-2 mb-2">
+              <h2 className="font-bold text-slate-700 uppercase tracking-widest text-xs">Kelola Materi Ajar ({list.length})</h2>
+            </div>
+            <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
+              {list.map((item: any) => {
+                const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
+                const linkUrl = item.link || fileUrl;
+                const stats = statsMap[item.id];
+                const commentCount = stats?.commentCount ?? 0;
+                const deadlineDate = item.deadline ? new Date(item.deadline) : null;
+                const isOverdue = item.jenis === 'tugas' && deadlineDate && deadlineDate < new Date();
+                const releaseDate = item.tanggal ? new Date(item.tanggal) : null;
+                const isPublished = !releaseDate || releaseDate <= new Date();
 
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setDetailModalItem(item)}
-                      className="text-left font-bold text-slate-900 hover:text-teal-600 transition-colors text-lg line-clamp-1 mb-1"
-                    >
-                      {item.judul}
-                    </button>
-                    <p className="text-sm text-slate-500 line-clamp-1 leading-relaxed italic pr-4">
-                      {item.deskripsi || 'Tidak ada deskripsi'}
-                    </p>
-
-                    {/* Meta tags (Mobile) */}
-                    <div className="mt-3 flex flex-wrap gap-2 lg:hidden">
-                      <span className={`px-2 py-1 rounded text-[10px] font-bold ${isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                return (
+                  <div
+                    key={item.id}
+                    className={`group/item p-4 sm:p-6 transition-all hover:bg-slate-50/50 flex flex-col lg:flex-row gap-5 lg:items-center ${isOverdue ? 'bg-rose-50/20' : ''}`}
+                  >
+                    {/* Type & Meeting */}
+                    <div className="flex items-center gap-4 lg:w-48 shrink-0">
+                      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover/item:scale-105 duration-300 ${item.jenis === 'tugas' ? 'bg-violet-50 text-violet-600 ring-1 ring-violet-200/50' :
+                        item.jenis === 'rps' ? 'bg-teal-50 text-teal-600 ring-1 ring-teal-200/50' :
+                          item.jenis === 'kuis' ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-200/50' :
+                            'bg-blue-50 text-blue-600 ring-1 ring-blue-200/50'
                         }`}>
-                        {isPublished ? 'TERBIT' : 'BELUM TERBIT'}
-                      </span>
-                      <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded">
-                        <MessageCircle className="h-3 w-3" />
-                        {commentCount} DISKUSI
+                        {item.jenis === 'kuis' ? <Gamepad2 className="h-7 w-7" /> : <FileText className="h-7 w-7" />}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-tight">PERT.</span>
+                          <span className="text-sm font-black text-slate-700">{item.pertemuanKe ?? '-'}</span>
+                        </div>
+                        <div className="flex flex-col gap-1 mt-1">
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider w-fit ${item.jenis === 'tugas' ? 'bg-violet-100 text-violet-700' :
+                            item.jenis === 'rps' ? 'bg-teal-100 text-teal-700' :
+                              item.jenis === 'kuis' ? 'bg-rose-100 text-rose-700' :
+                                'bg-blue-100 text-blue-700'
+                            }`}>
+                            {jenisLabel[item.jenis] || item.jenis}
+                          </span>
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider w-fit ${isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                            }`}>
+                            {isPublished ? 'Terbit' : 'Belum Terbit'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Content */}
+                    <div className="flex-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalItem(item)}
+                        className="text-left font-bold text-slate-900 hover:text-teal-600 transition-colors text-lg line-clamp-1 mb-1"
+                      >
+                        {item.judul}
+                      </button>
+                      <p className="text-sm text-slate-500 line-clamp-1 leading-relaxed italic pr-4">
+                        {item.deskripsi || 'Tidak ada deskripsi'}
+                      </p>
+
+                      {/* Meta tags (Mobile) */}
+                      <div className="mt-3 flex flex-wrap gap-2 lg:hidden">
+                        <span className={`px-2 py-1 rounded text-[10px] font-bold ${isPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                          }`}>
+                          {isPublished ? 'TERBIT' : 'BELUM TERBIT'}
+                        </span>
+                        <div className="flex items-center gap-2 text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded">
+                          <MessageCircle className="h-3 w-3" />
+                          {commentCount} DISKUSI
+                        </div>
+                        {item.jenis === 'tugas' && (
+                          <div className={`px-2 py-1 rounded text-[10px] font-bold ${isOverdue ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
+                            DEADLINE: {deadlineDate ? deadlineDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stats & Schedule (Desktop) */}
+                    <div className="hidden lg:flex flex-col items-end gap-2 w-48 shrink-0">
+                      <div className="flex items-center gap-3">
+                        <div className="flex shadow-sm ring-1 ring-slate-100 rounded-lg p-1 bg-white">
+                          {renderRatingStars(item)}
+                        </div>
                       </div>
                       {item.jenis === 'tugas' && (
-                        <div className={`px-2 py-1 rounded text-[10px] font-bold ${isOverdue ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>
-                          DEADLINE: {deadlineDate ? deadlineDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-'}
+                        <div className="text-right">
+                          <p className={`text-[10px] font-black tracking-widest uppercase mb-0.5 ${isOverdue ? 'text-rose-500' : 'text-slate-400'}`}>
+                            {isOverdue ? 'DEADLINE LEWAT' : 'DEADLINE'}
+                          </p>
+                          <p className={`text-xs font-black ${isOverdue ? 'text-rose-600' : 'text-slate-700'}`}>
+                            {deadlineDate ? deadlineDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}
+                          </p>
                         </div>
                       )}
+                      <div className="text-right">
+                        <p className={`text-[10px] font-black tracking-widest uppercase mb-0.5 ${!isPublished ? 'text-amber-500' : 'text-slate-400'
+                          }`}>
+                          {isPublished ? 'TERBIT' : 'PENERBITAN'}
+                        </p>
+                        <p className={`text-xs font-black ${!isPublished ? 'text-amber-600' : 'text-slate-700'
+                          }`}>
+                          {item.tanggal ? new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : 'Segera'}
+                          {!isPublished && ' (Terjadwal)'}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Stats & Schedule (Desktop) */}
-                  <div className="hidden lg:flex flex-col items-end gap-2 w-48 shrink-0">
-                    <div className="flex items-center gap-3">
-                      <div className="flex shadow-sm ring-1 ring-slate-100 rounded-lg p-1 bg-white">
+                    {/* Actions */}
+                    <div className="flex items-center justify-between lg:justify-end gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 lg:w-80 shrink-0">
+                      <div className="flex items-center gap-1.5 lg:hidden">
                         {renderRatingStars(item)}
                       </div>
-                    </div>
-                    {item.jenis === 'tugas' && (
-                      <div className="text-right">
-                        <p className={`text-[10px] font-black tracking-widest uppercase mb-0.5 ${isOverdue ? 'text-rose-500' : 'text-slate-400'}`}>
-                          {isOverdue ? 'DEADLINE LEWAT' : 'DEADLINE'}
-                        </p>
-                        <p className={`text-xs font-black ${isOverdue ? 'text-rose-600' : 'text-slate-700'}`}>
-                          {deadlineDate ? deadlineDate.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'}
-                        </p>
-                      </div>
-                    )}
-                    <div className="text-right">
-                      <p className={`text-[10px] font-black tracking-widest uppercase mb-0.5 ${!isPublished ? 'text-amber-500' : 'text-slate-400'
-                        }`}>
-                        {isPublished ? 'TERBIT' : 'PENERBITAN'}
-                      </p>
-                      <p className={`text-xs font-black ${!isPublished ? 'text-amber-600' : 'text-slate-700'
-                        }`}>
-                        {item.tanggal ? new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : 'Segera'}
-                        {!isPublished && ' (Terjadwal)'}
-                      </p>
-                    </div>
-                  </div>
 
-                  {/* Actions */}
-                  <div className="flex items-center justify-between lg:justify-end gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-100 lg:w-80 shrink-0">
-                    <div className="flex items-center gap-1.5 lg:hidden">
-                      {renderRatingStars(item)}
-                    </div>
+                      <div className="flex items-center gap-2">
+                        {(item.jenis === 'tugas' || item.jenis === 'kuis') && (
+                          <button
+                            type="button"
+                            onClick={() => item.jenis === 'tugas' ? setSubmissionsModalItem(item) : setQuizSubmissionsModalItem(item)}
+                            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 text-white hover:bg-orange-600 font-bold text-xs transition-all shadow-lg shadow-orange-500/20"
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            Submissions
+                          </button>
+                        )}
 
-                    <div className="flex items-center gap-2">
-                      {(item.jenis === 'tugas' || item.jenis === 'kuis') && (
                         <button
                           type="button"
-                          onClick={() => item.jenis === 'tugas' ? setSubmissionsModalItem(item) : setQuizSubmissionsModalItem(item)}
-                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-500 text-white hover:bg-orange-600 font-bold text-xs transition-all shadow-lg shadow-orange-500/20"
+                          onClick={() => openEditForm(item)}
+                          className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 transition-all group/edit"
+                          title="Edit"
                         >
-                          <Upload className="h-3.5 w-3.5" />
-                          Submissions
+                          <Pencil className="h-4.5 w-4.5 group-hover/edit:rotate-12 transition-transform" />
                         </button>
-                      )}
 
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(item)}
-                        className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 transition-all group/edit"
-                        title="Edit"
-                      >
-                        <Pencil className="h-4.5 w-4.5 group-hover/edit:rotate-12 transition-transform" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setCommentsModalItem({ id: item.id, judul: item.judul })}
-                        className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-600 transition-all relative"
-                        title="Diskusi"
-                      >
-                        <MessageCircle className="h-4.5 w-4.5" />
-                        {commentCount > 0 && (
-                          <span className="absolute -top-1 -right-1 w-4 h-4 bg-teal-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
-                            {commentCount}
-                          </span>
-                        )}
-                      </button>
-
-                      {linkUrl && (
-                        <a
-                          href={linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-2.5 rounded-xl bg-teal-50 text-teal-600 hover:bg-teal-600 hover:text-white transition-all shadow-sm"
-                          title={item.file ? 'Unduh File' : 'Buka Link'}
+                        <button
+                          type="button"
+                          onClick={() => setCommentsModalItem({ id: item.id, judul: item.judul })}
+                          className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-600 transition-all relative"
+                          title="Diskusi"
                         >
-                          {item.file ? <Upload className="h-4.5 w-4.5 -rotate-180" /> : <ExternalLink className="h-4.5 w-4.5" />}
-                        </a>
-                      )}
+                          <MessageCircle className="h-4.5 w-4.5" />
+                          {commentCount > 0 && (
+                            <span className="absolute -top-1 -right-1 w-4 h-4 bg-teal-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
+                              {commentCount}
+                            </span>
+                          )}
+                        </button>
+
+                        {linkUrl && (
+                          <a
+                            href={linkUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2.5 rounded-xl bg-teal-50 text-teal-600 hover:bg-teal-600 hover:text-white transition-all shadow-sm"
+                            title={item.file ? 'Unduh File' : 'Buka Link'}
+                          >
+                            {item.file ? <Upload className="h-4.5 w-4.5 -rotate-180" /> : <ExternalLink className="h-4.5 w-4.5" />}
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {!loading && list.length > 0 && pagination.pageCount > 0 && (
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white/80 backdrop-blur px-6 py-5 shadow-sm ring-1 ring-slate-200/60">
-          <p className="text-sm text-slate-600">
-            Menampilkan{' '}
-            <span className="font-medium text-slate-800">
-              {(pagination.page - 1) * pagination.pageSize + 1}–{Math.min(pagination.page * pagination.pageSize, pagination.total)}
-            </span>{' '}
-            dari <span className="font-medium text-slate-800">{pagination.total}</span> materi
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={pagination.page <= 1}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Sebelumnya
-            </button>
-            <span className="text-sm text-slate-600 px-2">
-              Halaman {pagination.page} / {pagination.pageCount}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(pagination.pageCount, p + 1))}
-              disabled={pagination.page >= pagination.pageCount}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Selanjutnya
-            </button>
+      {
+        !loading && list.length > 0 && pagination.pageCount > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white/80 backdrop-blur px-6 py-5 shadow-sm ring-1 ring-slate-200/60">
+            <p className="text-sm text-slate-600">
+              Menampilkan{' '}
+              <span className="font-medium text-slate-800">
+                {(pagination.page - 1) * pagination.pageSize + 1}–{Math.min(pagination.page * pagination.pageSize, pagination.total)}
+              </span>{' '}
+              dari <span className="font-medium text-slate-800">{pagination.total}</span> materi
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={pagination.page <= 1}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Sebelumnya
+              </button>
+              <span className="text-sm text-slate-600 px-2">
+                Halaman {pagination.page} / {pagination.pageCount}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(pagination.pageCount, p + 1))}
+                disabled={pagination.page >= pagination.pageCount}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Selanjutnya
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
-      {ratingModalItem && (
-        <MateriAjarRatingModal
-          isOpen={!!ratingModalItem}
-          onClose={() => setRatingModalItem(null)}
-          materiAjarId={ratingModalItem.id}
-          materiJudul={ratingModalItem.judul}
-          mahasiswaId={null}
-          token={token}
-          onSuccess={() => loadMateri()}
-        />
-      )}
+      {
+        ratingModalItem && (
+          <MateriAjarRatingModal
+            isOpen={!!ratingModalItem}
+            onClose={() => setRatingModalItem(null)}
+            materiAjarId={ratingModalItem.id}
+            materiJudul={ratingModalItem.judul}
+            mahasiswaId={null}
+            token={token}
+            onSuccess={() => loadMateri()}
+          />
+        )
+      }
 
-      {commentsModalItem && (
-        <MateriAjarCommentsModal
-          isOpen={!!commentsModalItem}
-          onClose={() => setCommentsModalItem(null)}
-          materiAjarId={commentsModalItem.id}
-          materiJudul={commentsModalItem.judul}
-          mahasiswaId={null}
-          dosenId={dosen?.id ?? null}
-          token={token}
-          onSuccess={() => loadMateri()}
-        />
-      )}
+      {
+        commentsModalItem && (
+          <MateriAjarCommentsModal
+            isOpen={!!commentsModalItem}
+            onClose={() => setCommentsModalItem(null)}
+            materiAjarId={commentsModalItem.id}
+            materiJudul={commentsModalItem.judul}
+            mahasiswaId={null}
+            dosenId={dosen?.id ?? null}
+            token={token}
+            onSuccess={() => loadMateri()}
+          />
+        )
+      }
 
       <MateriAjarDetailModal
         isOpen={!!detailModalItem}
@@ -1141,26 +1173,30 @@ export default function DosenMateriAjarPage() {
         onEdit={detailModalItem ? () => { openEditForm(detailModalItem); setDetailModalItem(null); } : undefined}
       />
 
-      {submissionsModalItem && dosen && token && (
-        <TugasSubmissionsModal
-          isOpen={!!submissionsModalItem}
-          onClose={() => setSubmissionsModalItem(null)}
-          materiAjar={submissionsModalItem}
-          dosenId={dosen.id}
-          token={token}
-          strapiUrl={STRAPI_URL}
-        />
-      )}
-      {quizSubmissionsModalItem && (
-        <QuizSubmissionsModal
-          isOpen={!!quizSubmissionsModalItem}
-          onClose={() => setQuizSubmissionsModalItem(null)}
-          materiAjar={quizSubmissionsModalItem}
-          dosenId={dosen?.id as number}
-          token={token as string}
-          strapiUrl={STRAPI_URL}
-        />
-      )}
-    </div>
+      {
+        submissionsModalItem && dosen && token && (
+          <TugasSubmissionsModal
+            isOpen={!!submissionsModalItem}
+            onClose={() => setSubmissionsModalItem(null)}
+            materiAjar={submissionsModalItem}
+            dosenId={dosen.id}
+            token={token}
+            strapiUrl={STRAPI_URL}
+          />
+        )
+      }
+      {
+        quizSubmissionsModalItem && (
+          <QuizSubmissionsModal
+            isOpen={!!quizSubmissionsModalItem}
+            onClose={() => setQuizSubmissionsModalItem(null)}
+            materiAjar={quizSubmissionsModalItem}
+            dosenId={dosen?.id as number}
+            token={token as string}
+            strapiUrl={STRAPI_URL}
+          />
+        )
+      }
+    </div >
   );
 }

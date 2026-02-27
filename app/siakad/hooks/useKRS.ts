@@ -36,7 +36,7 @@ export function useKRS() {
 
   const validate = useCallback(
     async (data: {
-      matakuliahIds: number[];
+      jadwalIds: number[];
       tahunAkademik: string;
       semester: 'ganjil' | 'genap';
     }) => {
@@ -64,7 +64,7 @@ export function useKRS() {
 
   const submit = useCallback(
     async (data: {
-      matakuliahIds: number[];
+      jadwalIds: number[];
       tahunAkademik: string;
       semester: 'ganjil' | 'genap';
     }) => {

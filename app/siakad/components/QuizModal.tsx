@@ -25,6 +25,7 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
     const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
     const [answers, setAnswers] = useState<Record<number, number>>({});
     const [timeSpent, setTimeSpent] = useState(0);
+    const [timeLeft, setTimeLeft] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [result, setResult] = useState<any>(null);
 
@@ -36,6 +37,16 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
         if (currentStep === 'working') {
             timerRef.current = setInterval(() => {
                 setTimeSpent((prev) => prev + 1);
+                setTimeLeft((prev) => {
+                    if (prev === null) return null;
+                    const next = prev - 1;
+                    if (next <= 0) {
+                        if (timerRef.current) clearInterval(timerRef.current);
+                        handleSubmit(true); // force submit
+                        return 0;
+                    }
+                    return next;
+                });
             }, 1000);
         } else {
             if (timerRef.current) clearInterval(timerRef.current);
@@ -43,13 +54,18 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
         return () => {
             if (timerRef.current) clearInterval(timerRef.current);
         };
-    }, [currentStep]);
+    }, [currentStep, answers]); // answers added as dep for forced submit
 
     if (!isOpen || !materiAjar) return null;
 
     const handleStart = () => {
         setCurrentStep('working');
         setTimeSpent(0);
+        if (materiAjar.quizDuration) {
+            setTimeLeft(materiAjar.quizDuration * 60);
+        } else {
+            setTimeLeft(null);
+        }
         setAnswers({});
         setCurrentQuestionIndex(0);
     };
@@ -58,10 +74,12 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
         setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
     };
 
-    const handleSubmit = async () => {
-        const totalAnswered = Object.keys(answers).length;
-        if (totalAnswered < questions.length) {
-            if (!confirm('Anda belum menjawab semua pertanyaan. Yakin ingin mengirim?')) return;
+    const handleSubmit = async (forced = false) => {
+        if (!forced) {
+            const totalAnswered = Object.keys(answers).length;
+            if (totalAnswered < questions.length) {
+                if (!confirm('Anda belum menjawab semua pertanyaan. Yakin ingin mengirim?')) return;
+            }
         }
 
         setIsLoading(true);
@@ -133,7 +151,9 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                                         <Clock className="h-4 w-4" />
                                         <span className="text-xs font-bold uppercase tracking-wider">Waktu</span>
                                     </div>
-                                    <p className="text-sm font-semibold text-slate-700">Tidak Terbatas</p>
+                                    <p className="text-sm font-semibold text-slate-700">
+                                        {materiAjar.quizDuration ? `${materiAjar.quizDuration} Menit` : 'Tidak Terbatas'}
+                                    </p>
                                 </div>
                                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
                                     <div className="flex items-center gap-2 mb-1 text-teal-600">
@@ -182,8 +202,10 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2 text-slate-500 font-mono text-sm font-bold bg-slate-100 px-3 py-1 rounded-lg">
-                                    <Clock className="h-4 w-4 text-teal-600" />
-                                    {formatTime(timeSpent)}
+                                    <Clock className={`h-4 w-4 ${timeLeft !== null && timeLeft <= 60 ? 'text-rose-600 animate-pulse' : 'text-teal-600'}`} />
+                                    <span className={timeLeft !== null && timeLeft <= 60 ? 'text-rose-600 animate-pulse' : ''}>
+                                        {timeLeft !== null ? formatTime(timeLeft) : formatTime(timeSpent)}
+                                    </span>
                                 </div>
                             </div>
 
@@ -228,7 +250,7 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
 
                                 {currentQuestionIndex === questions.length - 1 ? (
                                     <button
-                                        onClick={handleSubmit}
+                                        onClick={() => handleSubmit(false)}
                                         disabled={isLoading}
                                         className="px-8 py-3 bg-teal-500 hover:bg-teal-600 text-white font-bold rounded-xl shadow-lg shadow-teal-500/20 transition-all flex items-center gap-2"
                                     >
