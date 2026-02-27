@@ -40,22 +40,27 @@ const nextConfig: NextConfig = {
       // Strapi dari env (ditambah otomatis saat build)
       ...(process.env.NEXT_PUBLIC_STRAPI_URL
         ? (() => {
-            const u = new URL(process.env.NEXT_PUBLIC_STRAPI_URL);
-            const base = {
-              pathname: "/**" as const,
-              hostname: u.hostname,
-            };
-            // Skip jika sudah ada di list di atas
-            if (u.hostname === "cms.saintekmu.ac.id" || u.hostname.endsWith(".strapiapp.com")) return [];
-            if (u.protocol === "https:") {
-              return [{ protocol: "https" as const, ...base }];
-            }
-            if (u.port && u.port !== "80") {
-              return [{ protocol: "http" as const, ...base, port: u.port }];
-            }
-            return [{ protocol: "http" as const, ...base }];
-          })()
+          const u = new URL(process.env.NEXT_PUBLIC_STRAPI_URL);
+          const base = {
+            pathname: "/**" as const,
+            hostname: u.hostname,
+          };
+          // Skip jika sudah ada di list di atas
+          if (u.hostname === "cms.saintekmu.ac.id" || u.hostname.endsWith(".strapiapp.com")) return [];
+          if (u.protocol === "https:") {
+            return [{ protocol: "https" as const, ...base }];
+          }
+          if (u.port && u.port !== "80") {
+            return [{ protocol: "http" as const, ...base, port: u.port }];
+          }
+          return [{ protocol: "http" as const, ...base }];
+        })()
         : []),
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+        pathname: "/**",
+      },
     ],
   },
 };

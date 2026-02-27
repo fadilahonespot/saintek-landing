@@ -1455,7 +1455,7 @@ export async function getQuizSubmissions(
   materiAjarId: string,
   token: string
 ) {
-  return apiRequest<{ data: any[] }>(
+  return apiRequest<{ data: any[]; questions?: any[] }>(
     `/api/siakad/dosen/${dosenId}/materi-ajar/${materiAjarId}/quiz-submissions`,
     {},
     token

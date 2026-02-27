@@ -130,7 +130,7 @@ export default function TugasSubmissionsModal({
                                                     <div className="h-14 w-14 rounded-2xl bg-slate-900 flex items-center justify-center text-white flex-shrink-0 shadow-lg shadow-slate-200 overflow-hidden">
                                                         {sub.mahasiswa?.foto?.url ? (
                                                             <img
-                                                                src={`${strapiUrl}${sub.mahasiswa.foto.url}`}
+                                                                src={sub.mahasiswa.foto.url.startsWith('http') ? sub.mahasiswa.foto.url : `${strapiUrl}${sub.mahasiswa.foto.url}`}
                                                                 alt={sub.mahasiswa?.nama || 'Foto Mahasiswa'}
                                                                 className="w-full h-full object-cover"
                                                                 onError={(e) => {

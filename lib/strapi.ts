@@ -204,6 +204,7 @@ export type CampusLandingData = {
     items: Array<{ title: string; slug: string; excerpt: string; coverImage?: string; publishedAt?: string; authorName?: string }>;
   };
   features: { title: string; subtitle: string; items: Array<{ title: string; desc: string; icon: string; gradient?: string }> };
+  sections?: any[];
   mapEmbedUrl: string;
   assets: { logo: string; logoIcon: string; heroImage: string; backgroundPattern: string; gallery: string[] };
   footer: {
@@ -238,6 +239,7 @@ export type StrapiPage = {
   title?: string;
   slug?: string;
   content?: unknown;
+  sections?: any[];
   publishedAt?: string | null;
 };
 
@@ -286,6 +288,7 @@ export type StrapiSite = {
   featuresTitle?: string;
   featuresSubtitle?: string;
   features?: Array<{ title: string; desc: string; icon: string; gradient?: string }> | unknown;
+  sections?: any[];
   whatsappNumber?: string;
 };
 
@@ -486,10 +489,10 @@ export async function getAnnouncementBySlug(
   return item;
 }
 
-/** Satu halaman by slug */
+/** Satu halaman by slug dengan dukungan Dynamic Zones (Page Builder) */
 export async function getPageBySlug(slug: string): Promise<StrapiPage | null> {
   const data = await fetchApi<{ data: StrapiPage[] }>(
-    `/api/pages?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live`
+    `/api/pages?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live&populate[sections][populate]=*`
   );
   const item = data.data?.[0] ?? null;
   return item;
@@ -500,7 +503,7 @@ const live = "status=published";
 /** Single type Site (landing settings) */
 export async function getSite(): Promise<StrapiSite | null> {
   try {
-    const data = await fetchApi<{ data: StrapiSite | null }>("/api/site");
+    const data = await fetchApi<{ data: StrapiSite | null }>("/api/site?populate[sections][populate]=*");
     return data.data ?? null;
   } catch {
     return null;
@@ -1095,6 +1098,7 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
         }))
         : c.features.items.map((x) => ({ ...x })),
     },
+    sections: site?.sections || [],
     programs: programs.length > 0
       ? programs.map((p) => {
         // Logika ekstraksi logo yang lebih kuat untuk Strapi 5
