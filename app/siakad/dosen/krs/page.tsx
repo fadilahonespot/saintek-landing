@@ -150,8 +150,8 @@ export default function DosenKRSPage() {
             <thead>
               <tr>
                 <th style="width: 5%; text-align: center;">No</th>
-                <th style="width: 15%;">Tgl Persetujuan</th>
-                <th style="width: 25%;">Mahasiswa</th>
+                <th style="width: 20%;">Waktu Persetujuan</th>
+                <th style="width: 20%;">Mahasiswa</th>
                 <th style="width: 30%;">Mata Kuliah</th>
                 <th style="width: 10%;">T/S</th>
                 <th style="width: 15%;">Status</th>
@@ -162,7 +162,7 @@ export default function DosenKRSPage() {
         return `
                 <tr>
                   <td style="text-align: center;">${index + 1}</td>
-                  <td>${new Date(item.tanggalApproval || item.updatedAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                  <td>${item.tanggalApproval ? new Date(item.tanggalApproval).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : new Date(item.updatedAt).toLocaleDateString('id-ID')}</td>
                   <td>
                     <strong>${getNamaMahasiswa(item.mahasiswa)}</strong><br/>
                     <small>NIM: ${getNimMahasiswa(item.mahasiswa)}</small>
@@ -444,8 +444,13 @@ export default function DosenKRSPage() {
                           {krs.statusKrs === 'approved' ? 'Disetujui' :
                             krs.statusKrs === 'rejected' ? 'Ditolak' : 'Pending'}
                         </span>
+                        {krs.tanggalApproval && (
+                          <p className="text-[10px] text-slate-400 mt-1 uppercase font-bold text-right">
+                            {new Date(krs.tanggalApproval).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </p>
+                        )}
                         {krs.catatan && (
-                          <p className="mt-2 text-xs text-slate-500 italic max-w-xs break-words">
+                          <p className="mt-2 text-xs text-slate-500 italic max-w-xs break-words text-right">
                             "{krs.catatan}"
                           </p>
                         )}
