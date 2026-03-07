@@ -477,12 +477,16 @@ export default function DosenJadwalPage() {
         </div>
       </div>
 
-      {jadwalList.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">
-          <Calendar className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-          <p className="text-slate-600">Belum ada jadwal mengajar</p>
+      {jadwalList.length === 0 && (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-sm">
+          <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+          <span>
+            Belum ada jadwal mengajar untuk semester ini.
+            Kalender tetap ditampilkan sehingga Anda dapat melihat hari libur nasional dan agenda kampus.
+          </span>
         </div>
-      ) : viewMode === 'monthly' ? (
+      )}
+      {viewMode === 'monthly' ? (
         <div className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-4">

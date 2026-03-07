@@ -201,17 +201,26 @@ export default async function ProdiDetail({ params }: Props) {
                   <Award className="h-5 w-5 text-teal-600" />
                   Mitra Industri & Kerja Sama
                 </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
                   {prodi.partners.map((p, i) => (
-                    <div key={i} className="flex flex-col items-center justify-center p-6 rounded-2xl bg-slate-50 border border-slate-100 transition-all hover:bg-white hover:shadow-md hover:-translate-y-1 group">
-                      <div className="h-16 w-full flex items-center justify-center mb-3">
+                    <div
+                      key={i}
+                      className="group relative h-24 sm:h-28 bg-white border border-slate-100 rounded-2xl p-4 flex flex-col items-center justify-center transition-all duration-300 hover:border-teal-100 hover:shadow-lg hover:shadow-slate-100 hover:-translate-y-1"
+                    >
+                      <div className="relative w-full h-12 mb-2 flex items-center justify-center">
                         {p.logo ? (
-                          <img src={p.logo} alt={p.name} className="h-full w-full object-contain grayscale group-hover:grayscale-0 transition-all duration-500" />
+                          <img
+                            src={p.logo}
+                            alt={p.name}
+                            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                          />
                         ) : (
                           <Building className="h-8 w-8 text-slate-300" />
                         )}
                       </div>
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center">{p.name}</span>
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center opacity-70 group-hover:opacity-100 transition-opacity">
+                        {p.name}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -257,29 +266,62 @@ export default async function ProdiDetail({ params }: Props) {
 
           {/* Right Column: Sidebar Info */}
           <div className="space-y-8">
-            {/* Kaprodi Card */}
-            <div className="bg-gradient-to-br from-teal-600 to-teal-700 rounded-3xl p-8 text-white shadow-xl shadow-teal-700/20">
-              <h2 className="text-lg font-bold mb-6 flex items-center gap-2 border-b border-white/20 pb-4">
-                <User className="h-5 w-5" />
-                Ketua Program Studi
-              </h2>
-              <div className="flex flex-col items-center text-center">
-                <div className="h-24 w-24 rounded-2xl bg-white/10 flex items-center justify-center mb-4 ring-1 ring-white/20 overflow-hidden relative">
-                  {prodi.fotoKaprodiUrl ? (
-                    <Image src={prodi.fotoKaprodiUrl} alt={prodi.namaKaprodi || "Kaprodi"} fill className="object-cover" />
-                  ) : (
-                    <User className="h-12 w-12 text-teal-100" />
-                  )}
-                </div>
-                <p className="text-lg font-bold leading-tight">{prodi.namaKaprodi || "Nama Kaprodi"}</p>
-                <p className="mt-1 text-sm text-teal-100 opacity-80">Kepala Program Studi</p>
+            {/* Kaprodi Card - Theme Aligned Version */}
+            <div className="relative overflow-hidden bg-white rounded-[2rem] p-8 shadow-sm border border-slate-100 group">
+              {/* Decorative Elements */}
+              <div className="absolute top-0 right-0 w-32 h-32 bg-teal-50/50 rounded-full blur-3xl -mr-16 -mt-16 transition-all duration-700 group-hover:bg-teal-100/50" />
 
-                <div className="mt-6 w-full space-y-3 bg-white/10 rounded-2xl p-4 text-left">
-                  <div className="flex items-center gap-2 text-xs">
-                    <Award className="h-3.5 w-3.5 text-teal-300" />
-                    <span className="opacity-70 uppercase tracking-widest font-bold">NIDN</span>
+              <div className="relative z-10 flex flex-col items-center">
+                <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 text-teal-700 text-[10px] font-bold uppercase tracking-widest mb-8 border border-teal-100/50">
+                  <User className="h-3.5 w-3.5" />
+                  Pimpinan Prodi
+                </span>
+
+                {/* Photo Frame with Advanced Ring Effect */}
+                <div className="relative mb-8">
+                  <div className="absolute -inset-3 rounded-full border border-dashed border-teal-200 animate-[spin_30s_linear_infinite]" />
+                  <div className="absolute -inset-1 rounded-full border-2 border-teal-500/10" />
+
+                  <div className="h-32 w-32 rounded-full bg-slate-50 flex items-center justify-center p-1 ring-1 ring-slate-100 overflow-hidden relative shadow-lg shadow-teal-900/5">
+                    {prodi.fotoKaprodiUrl ? (
+                      <Image
+                        src={prodi.fotoKaprodiUrl}
+                        alt={prodi.namaKaprodi || "Kaprodi"}
+                        fill
+                        className="object-cover rounded-full transition-transform duration-500 group-hover:scale-110"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-teal-50 flex items-center justify-center">
+                        <User className="h-16 w-16 text-teal-200" />
+                      </div>
+                    )}
                   </div>
-                  <p className="text-sm font-mono tracking-wider">{prodi.nidnKaprodi || "-"}</p>
+                </div>
+
+                <div className="text-center mb-8">
+                  <h3 className="text-xl font-bold tracking-tight text-slate-900 mb-2">
+                    {prodi.namaKaprodi || "Nama Kaprodi"}
+                  </h3>
+                  <div className="flex items-center justify-center gap-2 text-xs text-slate-500 font-medium">
+                    <Building className="h-3.5 w-3.5 text-teal-500" />
+                    Ketua Program Studi
+                  </div>
+                </div>
+
+                {/* NIDN Information - Light Card Style */}
+                <div className="w-full bg-slate-50 border border-slate-100 rounded-2xl p-4 transition-colors group-hover:bg-teal-50/30 group-hover:border-teal-100/50">
+                  <div className="flex items-center gap-3 mb-3 pb-3 border-b border-slate-200/50">
+                    <div className="h-8 w-8 rounded-lg bg-white flex items-center justify-center shadow-sm border border-slate-100">
+                      <Award className="h-4 w-4 text-teal-600" />
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Nomor Induk Dosen</span>
+                      <span className="text-[11px] font-extrabold text-slate-600 uppercase">Verifikasi NIDN</span>
+                    </div>
+                  </div>
+                  <p className="text-center text-lg font-mono font-bold tracking-[0.1em] text-slate-700">
+                    {prodi.nidnKaprodi || "0000000000"}
+                  </p>
                 </div>
               </div>
             </div>

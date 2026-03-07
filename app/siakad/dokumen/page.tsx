@@ -101,6 +101,11 @@ export default function DokumenPage() {
     }
   };
 
+  const formatGrade = (grade: string) => {
+    if (!grade) return '-';
+    return grade.replace('_MINUS', '-').replace('_PLUS', '+');
+  };
+
   const printDocument = (htmlContent: string, _filename: string): boolean => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return false;
@@ -198,12 +203,15 @@ export default function DokumenPage() {
           <thead>
             <tr>
               <th width="5%">No</th>
-              <th width="15%">Kode</th>
+              <th width="12%">Kode</th>
               <th>Mata Kuliah</th>
-              <th width="8%">SKS</th>
-              <th width="8%">Nilai</th>
-              <th width="8%">Grade</th>
-              <th width="8%">Bobot</th>
+              <th width="6%">SKS</th>
+              <th width="7%">Tugas</th>
+              <th width="7%">UTS</th>
+              <th width="7%">UAS</th>
+              <th width="7%">Akhir</th>
+              <th width="7%">Grade</th>
+              <th width="7%">Bobot</th>
             </tr>
           </thead>
           <tbody>
@@ -213,17 +221,20 @@ export default function DokumenPage() {
                 <td class="center">${nilai.matakuliah?.kode || '-'}</td>
                 <td>${nilai.matakuliah?.nama || '-'}</td>
                 <td class="center">${nilai.matakuliah?.sks || 0}</td>
+                <td class="center">${nilai.nilaiTugas ?? '-'}</td>
+                <td class="center">${nilai.nilaiUts ?? '-'}</td>
+                <td class="center">${nilai.nilaiUas ?? '-'}</td>
                 <td class="center">${nilai.nilaiAkhir || '-'}</td>
-                <td class="center">${nilai.grade || '-'}</td>
+                <td class="center">${formatGrade(nilai.grade)}</td>
                 <td class="center">${nilai.bobot || '-'}</td>
               </tr>
-            `).join('') : '<tr><td colspan="7" class="center">Belum ada data nilai</td></tr>'}
+            `).join('') : '<tr><td colspan="10" class="center">Belum ada data nilai</td></tr>'}
           </tbody>
           <tfoot>
             <tr style="font-weight: bold; background-color: #f9f9f9;">
               <td colspan="3" style="text-align: right;">Total SKS & Indeks Prestasi Semester (IPS)</td>
               <td class="center">${totalSks}</td>
-              <td colspan="2"></td>
+              <td colspan="5"></td>
               <td class="center">${ips}</td>
             </tr>
           </tfoot>
@@ -350,12 +361,15 @@ export default function DokumenPage() {
               <thead>
                 <tr>
                   <th width="5%">No</th>
-                  <th width="15%">Kode</th>
+                  <th width="12%">Kode</th>
                   <th>Mata Kuliah</th>
-                  <th width="8%">SKS</th>
-                  <th width="8%">Nilai</th>
-                  <th width="8%">Grade</th>
-                  <th width="8%">Bobot</th>
+                  <th width="6%">SKS</th>
+                  <th width="7%">Tugas</th>
+                  <th width="7%">UTS</th>
+                  <th width="7%">UAS</th>
+                  <th width="7%">Akhir</th>
+                  <th width="7%">Grade</th>
+                  <th width="7%">Bobot</th>
                 </tr>
               </thead>
               <tbody>
@@ -365,8 +379,11 @@ export default function DokumenPage() {
                     <td class="center">${nilai.matakuliah?.kode || '-'}</td>
                     <td>${nilai.matakuliah?.nama || '-'}</td>
                     <td class="center">${nilai.matakuliah?.sks || 0}</td>
+                    <td class="center">${nilai.nilaiTugas ?? '-'}</td>
+                    <td class="center">${nilai.nilaiUts ?? '-'}</td>
+                    <td class="center">${nilai.nilaiUas ?? '-'}</td>
                     <td class="center">${nilai.nilaiAkhir || '-'}</td>
-                    <td class="center">${nilai.grade || '-'}</td>
+                    <td class="center">${formatGrade(nilai.grade)}</td>
                     <td class="center">${nilai.bobot || '-'}</td>
                   </tr>
                 `).join('')}
@@ -375,7 +392,7 @@ export default function DokumenPage() {
                 <tr style="font-weight: bold; background-color: #f9f9f9;">
                   <td colspan="3" style="text-align: right;">IPS: ${ips}</td>
                   <td class="center">${totalSks}</td>
-                  <td colspan="3"></td>
+                  <td colspan="6"></td>
                 </tr>
               </tfoot>
             </table>

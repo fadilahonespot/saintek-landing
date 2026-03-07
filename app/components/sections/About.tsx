@@ -17,11 +17,15 @@ interface AboutProps {
 
 export default function About({ data, globalData }: AboutProps) {
     const campus = globalData;
+
+    // Support both flattened and non-flattened Strapi response structures
+    const d = (data as any).attributes || data;
+
     // Prefer local data if available
-    const title = data.title || campus?.about?.title;
-    const description = data.description || campus?.about?.description;
-    const vision = data.vision || campus?.about?.vision;
-    const mission = data.mission || campus?.about?.mission || [];
+    const title = d.title || campus?.about?.title;
+    const description = d.description || campus?.about?.description;
+    const vision = d.vision || campus?.about?.vision;
+    const mission = d.mission || campus?.about?.mission || [];
 
     if (!title && !campus?.about) return null;
 
@@ -37,25 +41,25 @@ export default function About({ data, globalData }: AboutProps) {
                         <span className="inline-block px-4 py-1.5 rounded-full bg-teal-100 text-teal-700 text-sm font-semibold mb-6">
                             Tentang Kami
                         </span>
-                        <h2 className="text-3xl md:text-5xl font-bold text-slate-900 mb-8 tracking-tight">
+                        <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-slate-900 mb-6 sm:mb-8 tracking-tight">
                             {title}
                         </h2>
-                        <p className="text-lg text-slate-600 leading-relaxed mb-10">
+                        <p className="text-base sm:text-lg text-slate-600 leading-relaxed mb-8 sm:mb-10">
                             {description}
                         </p>
 
-                        <div className="grid grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                             {['Terakreditasi', 'Berbasis Industri'].map((fact, i) => (
-                                <div key={i} className="flex items-center gap-3 p-4 bg-white rounded-2xl shadow-sm border border-slate-100">
-                                    <CheckCircle2 className="h-5 w-5 text-teal-500" />
-                                    <span className="font-bold text-slate-700">{fact}</span>
+                                <div key={i} className="flex items-center gap-3 p-3 sm:p-4 bg-white rounded-2xl shadow-sm border border-slate-100">
+                                    <CheckCircle2 className="h-5 w-5 text-teal-500 shrink-0" />
+                                    <span className="font-bold text-slate-700 text-sm sm:text-base">{fact}</span>
                                 </div>
                             ))}
                         </div>
                     </motion.div>
 
                     {/* Right - Visi Misi */}
-                    {data.showVisionMission && (
+                    {d.showVisionMission && (
                         <div className="space-y-6">
                             <motion.div
                                 initial={{ opacity: 0, scale: 0.95 }}

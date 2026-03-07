@@ -142,7 +142,7 @@ function RefDetailModal({ row, onClose }: { row: any; onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden"
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -206,7 +206,11 @@ function RefDetailModal({ row, onClose }: { row: any; onClose: () => void }) {
                 </thead>
                 <tbody>
                   {(refTugas.details ?? []).map((d: any, i: number) => (
-                    <tr key={i} className={`border-t border-slate-100 ${d.tidakDikumpulkan ? 'bg-red-50' : ''}`}>
+                    <tr
+                      key={i}
+                      className={`border-t border-slate-100 animate-in fade-in slide-in-from-bottom-1 duration-300 fill-mode-both ${d.tidakDikumpulkan ? 'bg-red-50' : ''}`}
+                      style={{ animationDelay: `${i * 30}ms` }}
+                    >
                       <td className="py-2 px-4 text-slate-700">
                         {d.judul}
                         {d.tidakDikumpulkan && (
@@ -251,7 +255,11 @@ function RefDetailModal({ row, onClose }: { row: any; onClose: () => void }) {
                 </thead>
                 <tbody>
                   {(refQuiz.details ?? []).map((d: any, i: number) => (
-                    <tr key={i} className={`border-t border-slate-100 ${d.tidakDikumpulkan ? 'bg-red-50' : ''}`}>
+                    <tr
+                      key={i}
+                      className={`border-t border-slate-100 animate-in fade-in slide-in-from-bottom-1 duration-300 fill-mode-both ${d.tidakDikumpulkan ? 'bg-red-50' : ''}`}
+                      style={{ animationDelay: `${i * 30}ms` }}
+                    >
                       <td className="py-2 px-4 text-slate-700">
                         {d.judul}
                         {d.tidakDikumpulkan && (
@@ -262,7 +270,17 @@ function RefDetailModal({ row, onClose }: { row: any; onClose: () => void }) {
                         {d.tidakDikumpulkan ? '—' : (
                           <div className="flex flex-col">
                             <span>{d.tanggalSubmit ? new Date(d.tanggalSubmit).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-'}</span>
-                            <span className="text-[9px] font-bold text-teal-600 uppercase">Terakhir (ke-{d.attemptNumber})</span>
+                            <div className="flex flex-col mt-0.5">
+                              <span className={`text-[9px] font-bold uppercase ${d.isLatest ? 'text-teal-600' : 'text-slate-400'}`}>
+                                {d.isLatest ? 'Terakhir ' : ''}(ke-{d.attemptNumber})
+                              </span>
+                              {(d.timeSpent != null || d.quizDuration != null) && (
+                                <span className="text-[8px] text-slate-400">
+                                  {d.timeSpent != null ? `${Math.floor(d.timeSpent / 60)}m ${d.timeSpent % 60}s` : ''}
+                                  {d.quizDuration != null ? ` / ${d.quizDuration}m` : ''}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         )}
                       </td>
@@ -300,7 +318,11 @@ function RefDetailModal({ row, onClose }: { row: any; onClose: () => void }) {
                 </thead>
                 <tbody>
                   {(refAbsensi.details ?? []).map((d: any, i: number) => (
-                    <tr key={i} className="border-t border-slate-100">
+                    <tr
+                      key={i}
+                      className="border-t border-slate-100 animate-in fade-in slide-in-from-bottom-1 duration-300 fill-mode-both"
+                      style={{ animationDelay: `${i * 30}ms` }}
+                    >
                       <td className="py-2 px-4 text-slate-600">
                         {new Date(d.tanggal).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                       </td>
@@ -387,9 +409,9 @@ export default function DosenInputNilaiPage() {
   const [activeTab, setActiveTab] = useState<'input' | 'history'>('input');
   const [loading, setLoading] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [savingId, setSavingId] = useState<number | null>(null);
+  const [savingId, setSavingId] = useState<string | number | null>(null);
   const [isSavingAll, setIsSavingAll] = useState(false);
-  const [edits, setEdits] = useState<Record<number, { nilaiTugas?: string; nilaiUts?: string; nilaiUas?: string; statusNilai?: string; keterangan?: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { nilaiTugas?: string; nilaiUts?: string; nilaiUas?: string; statusNilai?: string; keterangan?: string }>>({});
   const [deadlineInfo, setDeadlineInfo] = useState<{ deadlineNilai: string | null; isLewatDeadline: boolean; isSemesterBerakhir: boolean } | null>(null);
   const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [detailModal, setDetailModal] = useState<any | null>(null); // row data for the detail modal
@@ -451,14 +473,14 @@ export default function DosenInputNilaiPage() {
   }, [token]);
 
   const [loadingJadwal, setLoadingJadwal] = useState(false);
-  const dosenIdRef = useRef<number | null>(null);
+  const dosenIdRef = useRef<string | number | null>(null);
   useEffect(() => {
-    dosenIdRef.current = dosen?.id ?? null;
-  }, [dosen?.id]);
+    dosenIdRef.current = dosen?.documentId || dosen?.id || null;
+  }, [dosen?.documentId, dosen?.id]);
 
   const loadJadwal = useCallback(async () => {
     if (!dosen || !token) return;
-    const loadingForId = dosen.id;
+    const loadingForId = dosen.documentId || dosen.id;
     setLoadingJadwal(true);
     try {
       const res = await getJadwalDosen(loadingForId, token, tahunAkademik, semester, { includeEnded: true });
@@ -466,8 +488,8 @@ export default function DosenInputNilaiPage() {
       if (dosenIdRef.current !== loadingForId) return;
       setAllJadwal(list);
       if (list.length > 0) {
-        const exists = list.some((j: any) => String(j.id) === selectedJadwalId);
-        if (!exists) setSelectedJadwalId(String(list[0].id));
+        const exists = list.some((j: any) => j.documentId === selectedJadwalId);
+        if (!exists) setSelectedJadwalId(list[0].documentId);
       } else {
         setSelectedJadwalId('');
       }
@@ -489,10 +511,10 @@ export default function DosenInputNilaiPage() {
       setData(null);
       return;
     }
-    const loadingForId = dosen.id;
+    const loadingForId = dosen.documentId || dosen.id;
     setLoading(true);
     try {
-      const res = await getNilaiInputList(loadingForId, token, Number(selectedJadwalId));
+      const res = await getNilaiInputList(loadingForId, token, selectedJadwalId);
       if (dosenIdRef.current !== loadingForId) return;
       setData(res.data);
       setEdits({});
@@ -510,10 +532,10 @@ export default function DosenInputNilaiPage() {
       setHistoryData(null);
       return;
     }
-    const loadingForId = dosen.id;
+    const loadingForId = dosen.documentId || dosen.id;
     setLoadingHistory(true);
     try {
-      const res = await getNilaiHistory(loadingForId, token, Number(selectedJadwalId));
+      const res = await getNilaiHistory(loadingForId, token, selectedJadwalId);
       if (dosenIdRef.current !== loadingForId) return;
       setHistoryData(res.data);
     } catch (error: any) {
@@ -538,7 +560,7 @@ export default function DosenInputNilaiPage() {
     }
   }, [selectedJadwalId, activeTab, loadNilai, loadHistory]);
 
-  const setEdit = (mahasiswaId: number, field: string, value: string) => {
+  const setEdit = (mahasiswaId: string, field: string, value: string) => {
     setEdits((prev) => ({
       ...prev,
       [mahasiswaId]: {
@@ -554,8 +576,8 @@ export default function DosenInputNilaiPage() {
       showToast('Batas waktu pengisian nilai telah berakhir', 'error');
       return;
     }
-    const mhsId = row.mahasiswa?.id ?? row.mahasiswa;
-    const mkId = row.matakuliah?.id ?? row.matakuliah;
+    const mhsId = row.mahasiswa?.documentId || row.mahasiswa?.id || row.mahasiswa;
+    const mkId = row.matakuliah?.documentId || row.matakuliah?.id || row.matakuliah;
     const e = edits[mhsId] || {};
     const n = row.nilai;
     const nilaiTugas = e.nilaiTugas !== undefined ? parseFloat(e.nilaiTugas) : n?.nilaiTugas;
@@ -570,7 +592,7 @@ export default function DosenInputNilaiPage() {
     }
     setSavingId(mhsId);
     try {
-      await submitNilai(dosen.id, token, {
+      await submitNilai(dosen.documentId || dosen.id, token, {
         mahasiswaId: mhsId,
         matakuliahId: mkId,
         tahunAkademik: row.tahunAkademik,
@@ -1008,7 +1030,7 @@ export default function DosenInputNilaiPage() {
                 {loadingJadwal ? 'Memuat...' : jadwalList.length === 0 ? 'Tidak ada kelas' : 'Pilih kelas'}
               </option>
               {jadwalList.map((j: any) => (
-                <option key={j.id} value={j.id}>
+                <option key={j.documentId} value={j.documentId}>
                   {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
                 </option>
               ))}

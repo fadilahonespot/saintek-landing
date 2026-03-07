@@ -16,24 +16,28 @@ interface FAQProps {
 
 export default function FAQ({ data, globalData }: FAQProps) {
     const campus = globalData;
-    const title = data.title || campus?.faq?.title || 'Pertanyaan yang Sering Diajukan';
-    const subtitle = data.subtitle || campus?.faq?.subtitle || 'Temukan jawaban cepat untuk pertanyaan umum seputar kampus kami.';
-    const items = data.items || campus?.faq?.items || [];
+
+    // Support both flattened and non-flattened Strapi response structures
+    const d = (data as any).attributes || data;
+
+    const title = d.title || campus?.faq?.title || 'Pertanyaan yang Sering Diajukan';
+    const subtitle = d.subtitle || campus?.faq?.subtitle || 'Temukan jawaban cepat untuk pertanyaan umum seputar kampus kami.';
+    const items = d.items || campus?.faq?.items || [];
 
     if (items.length === 0) return null;
 
     return (
-        <section id="faq" className="relative py-24 sm:py-32 overflow-hidden bg-slate-50/50">
+        <section id="faq" className="relative py-16 sm:py-32 overflow-hidden bg-slate-50/50">
             <div className="mx-auto max-w-4xl px-4 sm:px-6">
-                <div className="text-center mb-16">
-                    <span className="inline-block items-center gap-2 px-4 py-1.5 rounded-full bg-teal-50 text-teal-700 text-sm font-bold uppercase tracking-widest mb-4">
-                        <HelpCircle className="h-4 w-4 inline mr-2" />
+                <div className="text-center mb-10 sm:mb-16">
+                    <span className="inline-block items-center gap-2 px-3 py-1 sm:px-4 sm:py-1.5 rounded-full bg-teal-50 text-teal-700 text-[10px] sm:text-sm font-bold uppercase tracking-widest mb-4">
+                        <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 inline mr-2" />
                         Bantuan
                     </span>
-                    <h2 className="text-3xl font-bold text-slate-900 sm:text-4xl md:text-5xl tracking-tight">
+                    <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight">
                         {title}
                     </h2>
-                    <p className="mt-4 text-lg text-slate-600">{subtitle}</p>
+                    <p className="mt-4 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto">{subtitle}</p>
                 </div>
 
                 <div className="grid gap-4">

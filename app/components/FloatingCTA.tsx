@@ -12,7 +12,7 @@ export function FloatingCTA({ whatsappNumber = "628123456789" }: FloatingCTAProp
     const whatsappUrl = `https://wa.me/${sanitizedPhone}?text=${encodeURIComponent("Halo USM, saya ingin bertanya mengenai pendaftaran mahasiswa baru.")}`;
 
     return (
-        <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3 pointer-events-none">
+        <div className="fixed bottom-24 right-6 z-40 sm:bottom-6 flex flex-col items-end gap-3 pointer-events-none">
             {/* Label Tooltip */}
             <div className="bg-white px-4 py-2 rounded-xl shadow-xl border border-slate-100 text-sm font-bold text-slate-700 opacity-0 translate-y-2 transition-all duration-300 pointer-events-auto group-hover:opacity-100 group-hover:translate-y-0 hidden sm:block">
                 Tanya USM via WhatsApp

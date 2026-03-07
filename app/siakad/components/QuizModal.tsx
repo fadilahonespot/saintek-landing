@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { X, CheckCircle2, ChevronRight, ChevronLeft, Clock, Award, AlertCircle, RefreshCcw } from 'lucide-react';
 import { submitQuiz } from '../lib/api';
 import { showToast } from './Toast';
@@ -26,8 +27,10 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
     const [answers, setAnswers] = useState<Record<number, number>>({});
     const [timeSpent, setTimeSpent] = useState(0);
     const [timeLeft, setTimeLeft] = useState<number | null>(null);
+    const [startedAt, setStartedAt] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [result, setResult] = useState<any>(null);
+    const [direction, setDirection] = useState(0); // 1 forward, -1 backward
 
     const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -36,17 +39,18 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
     useEffect(() => {
         if (currentStep === 'working') {
             timerRef.current = setInterval(() => {
-                setTimeSpent((prev) => prev + 1);
-                setTimeLeft((prev) => {
-                    if (prev === null) return null;
-                    const next = prev - 1;
-                    if (next <= 0) {
+                if (startedAt && materiAjar.quizDuration) {
+                    const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+                    const remaining = Math.max(0, (materiAjar.quizDuration * 60) - elapsedSeconds);
+                    setTimeLeft(remaining);
+                    setTimeSpent(elapsedSeconds);
+                    if (remaining <= 0) {
                         if (timerRef.current) clearInterval(timerRef.current);
                         handleSubmit(true); // force submit
-                        return 0;
                     }
-                    return next;
-                });
+                } else {
+                    setTimeSpent((prev) => prev + 1);
+                }
             }, 1000);
         } else {
             if (timerRef.current) clearInterval(timerRef.current);
@@ -54,24 +58,82 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
         return () => {
             if (timerRef.current) clearInterval(timerRef.current);
         };
-    }, [currentStep, answers]); // answers added as dep for forced submit
+    }, [currentStep, answers, startedAt, materiAjar.quizDuration]);
+
+    useEffect(() => {
+        if (!isOpen) { return; }
+        // Recover state when opened
+        const storageKey = `quiz_started_${mahasiswaId}_${materiAjar?.id}`;
+        const savedStartedAt = localStorage.getItem(storageKey);
+
+        if (savedStartedAt && materiAjar?.quizDuration) {
+            const pastStartedAt = parseInt(savedStartedAt, 10);
+            const elapsedSeconds = Math.floor((Date.now() - pastStartedAt) / 1000);
+            const remaining = Math.max(0, (materiAjar.quizDuration * 60) - elapsedSeconds);
+
+            if (remaining > 0) {
+                setStartedAt(pastStartedAt);
+                setTimeLeft(remaining);
+                setTimeSpent(elapsedSeconds);
+
+                // Restore answers if available
+                const savedAnswers = localStorage.getItem(`quiz_answers_${mahasiswaId}_${materiAjar?.id}`);
+                if (savedAnswers) {
+                    try { setAnswers(JSON.parse(savedAnswers)); } catch (e) { }
+                }
+                // Wait automatically jump back into working if unfinished
+                setCurrentStep('working');
+            } else {
+                // Expired while closed, force submit
+                setStartedAt(pastStartedAt);
+                // optionally auto submit immediately
+            }
+        }
+    }, [isOpen, materiAjar, mahasiswaId]);
+
+    const saveAnswers = (newAnswers: any) => {
+        setAnswers(newAnswers);
+        if (materiAjar?.id) {
+            localStorage.setItem(`quiz_answers_${mahasiswaId}_${materiAjar.id}`, JSON.stringify(newAnswers));
+        }
+    }
 
     if (!isOpen || !materiAjar) return null;
 
     const handleStart = () => {
         setCurrentStep('working');
         setTimeSpent(0);
+        const now = Date.now();
+        setStartedAt(now);
+        const storageKey = `quiz_started_${mahasiswaId}_${materiAjar?.id}`;
+        localStorage.setItem(storageKey, now.toString());
+
         if (materiAjar.quizDuration) {
             setTimeLeft(materiAjar.quizDuration * 60);
         } else {
             setTimeLeft(null);
         }
         setAnswers({});
+        if (materiAjar?.id) {
+            localStorage.removeItem(`quiz_answers_${mahasiswaId}_${materiAjar.id}`);
+        }
         setCurrentQuestionIndex(0);
     };
 
+    const paginate = (newDirection: number) => {
+        setDirection(newDirection);
+        setCurrentQuestionIndex(prev => prev + newDirection);
+    };
+
     const handleSelectOption = (questionId: number, optionIndex: number) => {
-        setAnswers((prev) => ({ ...prev, [questionId]: optionIndex }));
+        saveAnswers({ ...answers, [questionId]: optionIndex });
+
+        // Auto move to next question if not the last one
+        if (currentQuestionIndex < questions.length - 1) {
+            setTimeout(() => {
+                paginate(1);
+            }, 600); // Small delay to let student see their choice
+        }
     };
 
     const handleSubmit = async (forced = false) => {
@@ -93,6 +155,10 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                 answers: formattedAnswers,
                 timeSpent,
             });
+
+            // Cleanup local storage
+            localStorage.removeItem(`quiz_started_${mahasiswaId}_${materiAjar?.id}`);
+            localStorage.removeItem(`quiz_answers_${mahasiswaId}_${materiAjar?.id}`);
 
             setResult(res.data);
             setCurrentStep('result');
@@ -161,7 +227,7 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                                         <span className="text-xs font-bold uppercase tracking-wider">Percobaan</span>
                                     </div>
                                     <p className="text-sm font-semibold text-slate-700">
-                                        {currentAttempt} {materiAjar.maxAttempts ? `/ ${materiAjar.maxAttempts}` : ''}
+                                        {currentAttempt + 1} {materiAjar.maxAttempts ? `/ ${materiAjar.maxAttempts}` : ''}
                                     </p>
                                 </div>
                             </div>
@@ -209,39 +275,54 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                                 </div>
                             </div>
 
-                            {/* Question */}
-                            <div className="mb-8">
-                                <h4 className="text-lg md:text-xl font-bold text-slate-900 leading-tight mb-6">
-                                    {questions[currentQuestionIndex].question}
-                                </h4>
+                            {/* Question with Instagram-style Slide Animation */}
+                            <div className="relative mb-8 overflow-hidden min-h-[350px]">
+                                <AnimatePresence initial={false} custom={direction} mode="wait">
+                                    <motion.div
+                                        key={currentQuestionIndex}
+                                        custom={direction}
+                                        initial={{ x: direction > 0 ? 50 : -50, opacity: 0 }}
+                                        animate={{ x: 0, opacity: 1 }}
+                                        exit={{ x: direction < 0 ? 50 : -50, opacity: 0 }}
+                                        transition={{
+                                            x: { type: "spring", stiffness: 400, damping: 35 },
+                                            opacity: { duration: 0.2 }
+                                        }}
+                                        className="w-full"
+                                    >
+                                        <h4 className="text-lg md:text-xl font-bold text-slate-900 leading-tight mb-6">
+                                            {questions[currentQuestionIndex].question}
+                                        </h4>
 
-                                <div className="space-y-3">
-                                    {questions[currentQuestionIndex].options.map((option: string, idx: number) => (
-                                        <button
-                                            key={idx}
-                                            onClick={() => handleSelectOption(questions[currentQuestionIndex].id, idx)}
-                                            className={`w-full p-4 text-left rounded-2xl border-2 transition-all flex items-start gap-4 ${answers[questions[currentQuestionIndex].id] === idx
-                                                ? 'bg-teal-50 border-teal-500 text-teal-900 ring-4 ring-teal-500/10'
-                                                : 'bg-white border-slate-100 text-slate-600 hover:border-slate-300'
-                                                }`}
-                                        >
-                                            <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 font-bold text-xs ${answers[questions[currentQuestionIndex].id] === idx
-                                                ? 'bg-teal-500 border-teal-500 text-white'
-                                                : 'border-slate-200 text-slate-400'
-                                                }`}>
-                                                {String.fromCharCode(65 + idx)}
-                                            </span>
-                                            <span className="font-medium pt-0.5">{option}</span>
-                                        </button>
-                                    ))}
-                                </div>
+                                        <div className="space-y-3">
+                                            {questions[currentQuestionIndex].options.map((option: string, idx: number) => (
+                                                <button
+                                                    key={idx}
+                                                    onClick={() => handleSelectOption(questions[currentQuestionIndex].id, idx)}
+                                                    className={`w-full p-4 text-left rounded-2xl border-2 transition-all flex items-start gap-4 ${answers[questions[currentQuestionIndex].id] === idx
+                                                        ? 'bg-teal-50 border-teal-500 text-teal-900 ring-4 ring-teal-500/10'
+                                                        : 'bg-white border-slate-100 text-slate-600 hover:border-slate-300'
+                                                        }`}
+                                                >
+                                                    <span className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border-2 font-bold text-xs ${answers[questions[currentQuestionIndex].id] === idx
+                                                        ? 'bg-teal-500 border-teal-500 text-white'
+                                                        : 'border-slate-200 text-slate-400'
+                                                        }`}>
+                                                        {String.fromCharCode(65 + idx)}
+                                                    </span>
+                                                    <span className="font-medium pt-0.5">{option}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </motion.div>
+                                </AnimatePresence>
                             </div>
 
                             {/* Nav */}
                             <div className="flex items-center justify-between gap-4">
                                 <button
                                     disabled={currentQuestionIndex === 0}
-                                    onClick={() => setCurrentQuestionIndex(i => i - 1)}
+                                    onClick={() => paginate(-1)}
                                     className="px-6 py-3 rounded-xl border-2 border-slate-100 font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center gap-2"
                                 >
                                     <ChevronLeft className="h-5 w-5" />
@@ -258,7 +339,7 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                                     </button>
                                 ) : (
                                     <button
-                                        onClick={() => setCurrentQuestionIndex(i => i + 1)}
+                                        onClick={() => paginate(1)}
                                         className="px-8 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl shadow-lg transition-all flex items-center gap-2"
                                     >
                                         Selanjutnya
@@ -334,6 +415,6 @@ export default function QuizModal({ isOpen, onClose, materiAjar, mahasiswaId, to
                     </div>
                 )}
             </div>
-        </div>
+        </div >
     );
 }

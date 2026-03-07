@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getArticles, deleteArticle, getCategories, getArticleCommentCount, getDosenArticlesStats } from '../../lib/api';
+import { getDosenByNidn, getArticles, deleteArticle, getCategories, getArticleCommentCount, getDosenArticlesStats, getStrapiMediaUrl } from '../../lib/api';
 import { FileText, Plus, Search, Filter, MoreVertical, Pencil, Trash2, Eye, Calendar, User, Tag, Loader2, AlertCircle, MessageSquare, CheckCircle, PenTool, BarChart3, MessageCircle } from 'lucide-react';
 import { showToast } from '../../components/Toast';
 import Link from 'next/link';
@@ -112,7 +112,7 @@ export default function DosenArtikelPage() {
         return () => clearTimeout(timer);
     }, [search]);
 
-    const handleDelete = async (id: number) => {
+    const handleDelete = async (id: string) => {
         if (!confirm('Apakah Anda yakin ingin menghapus artikel ini?')) return;
         try {
             await deleteArticle(id, token!);
@@ -236,7 +236,7 @@ export default function DosenArtikelPage() {
                             <div className="aspect-video bg-slate-100 relative overflow-hidden">
                                 {article.coverImage ? (
                                     <img
-                                        src={article.coverImage.startsWith('http') ? article.coverImage : `${STRAPI_URL}${article.coverImage}`}
+                                        src={getStrapiMediaUrl(article.coverImage)}
                                         alt={article.title}
                                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                     />
@@ -283,7 +283,7 @@ export default function DosenArtikelPage() {
                                             <Pencil className="h-4 w-4" />
                                         </Link>
                                         <button
-                                            onClick={() => handleDelete(article.id)}
+                                            onClick={() => handleDelete(article.documentId)}
                                             className="p-2 rounded-xl bg-slate-50 text-slate-600 hover:bg-red-50 hover:text-red-600 transition-all"
                                             title="Hapus"
                                         >

@@ -9,7 +9,8 @@ import {
     createArticle,
     updateArticle,
     getArticleBySlug,
-    uploadFile
+    uploadFile,
+    getStrapiMediaUrl
 } from '../../../lib/api';
 import { showToast } from '../../../components/Toast';
 import {
@@ -61,11 +62,11 @@ export default function TulisArtikelPage() {
 
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
-    const [selectedCategories, setSelectedCategories] = useState<number[]>([]);
+    const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
     const [coverImage, setCoverImage] = useState<string>('');
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [status, setStatus] = useState<'draft' | 'published'>('draft');
-    const [articleId, setArticleId] = useState<number | null>(null);
+    const [articleId, setArticleId] = useState<string | number | null>(null);
     const [previewMode, setPreviewMode] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -85,10 +86,10 @@ export default function TulisArtikelPage() {
                 if (isEdit) {
                     const article = await getArticleBySlug(params.slug as string, token);
                     if (article) {
-                        setArticleId(article.id);
+                        setArticleId(article.documentId);
                         setTitle(article.title || '');
                         setContent(article.content || '');
-                        setSelectedCategories(article.categories?.map((c: any) => c.id) || []);
+                        setSelectedCategories(article.categories?.map((c: any) => c.documentId) || []);
                         setCoverImage(article.coverImage || '');
                         setStatus(article.publishedAt ? 'published' : 'draft');
                     }
@@ -152,6 +153,8 @@ export default function TulisArtikelPage() {
             };
 
             if (isEdit && articleId) {
+                // Return to simple array for categories as it works for create in Strapi 5
+                console.log('Updating article with payload:', articleData);
                 await updateArticle(articleId, token, articleData);
                 showToast('Artikel berhasil diperbarui', 'success');
             } else {
@@ -232,8 +235,9 @@ export default function TulisArtikelPage() {
                 editorRef.current.focus();
                 // Wrap image in a figure for better compatibility with Strapi (CKEditor)
                 const imageHtml = `
+                    <p><br></p>
                     <figure class="image">
-                        <img src="${imageUrl}" alt="Gambar Artikel" style="max-width: 100%; border-radius: 8px; margin: 20px 0;">
+                        <img src="${imageUrl}" alt="Gambar Artikel" style="max-width: 100%; border-radius: 12px; margin: 10px auto; display: block;">
                     </figure>
                     <p><br></p>
                 `;
@@ -481,7 +485,17 @@ export default function TulisArtikelPage() {
                                             onInput={handleEditorChange}
                                             onBlur={handleEditorChange}
                                             onKeyDown={handleKeyDown}
-                                            className="w-full px-6 py-6 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-teal-500/20 focus:bg-white outline-none transition-all font-serif text-lg leading-relaxed text-slate-700 min-h-[500px] prose prose-teal max-w-none before:content-[attr(data-placeholder)] before:text-slate-400 before:italic empty:before:block before:hidden [&_ul]:list-disc [&_ul]:ml-6 [&_ol]:list-decimal [&_ol]:ml-6 [&_li]:pl-1 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-4 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-3 [&_h4]:text-lg [&_h4]:font-bold [&_h4]:mt-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-4 [&_pre]:bg-slate-800 [&_pre]:text-slate-100 [&_pre]:p-4 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-sm [&_img]:rounded-xl [&_img]:shadow-lg [&_img]:my-6 [&_img]:mx-auto [&_img]:max-w-full"
+                                            onClick={(e) => {
+                                                const target = e.target as HTMLElement;
+                                                if (target.tagName === 'IMG' || target.tagName === 'FIGURE') {
+                                                    const selection = window.getSelection();
+                                                    const range = document.createRange();
+                                                    range.selectNode(target);
+                                                    selection?.removeAllRanges();
+                                                    selection?.addRange(range);
+                                                }
+                                            }}
+                                            className="w-full px-6 py-6 rounded-2xl bg-slate-50 border-2 border-transparent focus:border-teal-500/20 focus:bg-white outline-none transition-all font-serif text-lg leading-relaxed text-slate-700 min-h-[500px] prose prose-teal max-w-none before:content-[attr(data-placeholder)] before:text-slate-400 before:italic empty:before:block before:hidden [&_ul]:list-disc [&_ul]:ml-6 [&_ol]:list-decimal [&_ol]:ml-6 [&_li]:pl-1 [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-4 [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-3 [&_h4]:text-lg [&_h4]:font-bold [&_h4]:mt-2 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:my-4 [&_pre]:bg-slate-800 [&_pre]:text-slate-100 [&_pre]:p-4 [&_pre]:rounded-lg [&_pre]:font-mono [&_pre]:text-sm [&_img]:rounded-xl [&_img]:shadow-lg [&_img]:my-6 [&_img]:mx-auto [&_img]:max-w-full [&_img]:cursor-pointer [&_img]:min-h-[50px] [&_img]:bg-slate-200/50 [&_figure]:cursor-pointer"
                                             data-placeholder="Mulai menulis artikel Anda yang luar biasa..."
                                         />
                                     </div>
@@ -521,7 +535,7 @@ export default function TulisArtikelPage() {
                             {coverImage ? (
                                 <>
                                     <img
-                                        src={coverImage.startsWith('data:') || coverImage.startsWith('http') ? coverImage : `${STRAPI_URL}${coverImage}`}
+                                        src={coverImage.startsWith('data:') ? coverImage : getStrapiMediaUrl(coverImage)}
                                         alt="Preview"
                                         className="w-full h-full object-cover"
                                     />
@@ -553,13 +567,13 @@ export default function TulisArtikelPage() {
 
                         <div className="flex flex-wrap gap-2">
                             {categories.map((cat) => {
-                                const isSelected = selectedCategories.includes(cat.id);
+                                const isSelected = selectedCategories.includes(cat.documentId);
                                 return (
                                     <button
-                                        key={cat.id}
+                                        key={cat.documentId}
                                         onClick={() => {
                                             setSelectedCategories(prev =>
-                                                isSelected ? prev.filter(id => id !== cat.id) : [...prev, cat.id]
+                                                isSelected ? prev.filter(id => id !== cat.documentId) : [...prev, cat.documentId]
                                             );
                                         }}
                                         className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${isSelected

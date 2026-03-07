@@ -18,6 +18,7 @@ import {
   getMateriAjarStats,
   listMyTugasSubmissions,
   getMyQuizSubmission,
+  getTahunAkademikAktif,
 } from '../lib/api';
 import {
   FileText,
@@ -79,24 +80,22 @@ export default function MateriAjarPage() {
     return years;
   }, [mahasiswaData]);
 
-  const [tahunAkademik, setTahunAkademik] = useState('');
+  const [tahunAkademik, setTahunAkademik] = useState(() => searchParams.get('tahunAkademik') || '');
+  const [semester, setSemester] = useState(() => searchParams.get('semester') || '');
+  const [activeConfig, setActiveConfig] = useState<{ tahunAkademik: string; semester: string } | null>(null);
 
-  // Set default tahun akademik aktif
+  // Load active academic config
   useEffect(() => {
-    if (!tahunAkademik) {
-      const fromParam = searchParams.get('tahunAkademik');
-      if (fromParam) {
-        setTahunAkademik(fromParam);
-      } else {
-        const now = new Date();
-        const curYear = now.getFullYear();
-        const curMonth = now.getMonth();
-        const activeStart = curMonth >= 8 ? curYear : curYear - 1;
-        setTahunAkademik(`${activeStart}/${activeStart + 1}`);
+    if (!token) return;
+    getTahunAkademikAktif(token).then((res) => {
+      if (res.data) {
+        setActiveConfig(res.data);
+        if (!tahunAkademik) setTahunAkademik(res.data.tahunAkademik);
+        if (!semester) setSemester(res.data.semester);
       }
-    }
-  }, [searchParams, tahunAkademik]);
-  const [semester, setSemester] = useState(() => searchParams.get('semester') || 'ganjil');
+    });
+  }, [token]);
+
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
   const [list, setList] = useState<any[]>([]);
   const [jadwalList, setJadwalList] = useState<any[]>([]);
@@ -106,7 +105,7 @@ export default function MateriAjarPage() {
   const [submissionsMap, setSubmissionsMap] = useState<Record<number, any>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedJenis, setSelectedJenis] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'deadline' | 'pertemuan' | 'title-asc' | 'title-desc'>('newest');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'deadline' | 'pertemuan' | 'title-asc' | 'title-desc'>('pertemuan');
   const [showFilters, setShowFilters] = useState(false);
   const [commentsModalItem, setCommentsModalItem] = useState<{ id: number; judul: string } | null>(null);
   const [bookmarkIds, setBookmarkIds] = useState<number[]>([]);
@@ -348,9 +347,9 @@ export default function MateriAjarPage() {
           const dB = b.deadline ? new Date(b.deadline).getTime() : Infinity;
           return dA - dB;
         case 'pertemuan':
-          const pertemuanA = a.pertemuanKe ?? 999;
-          const pertemuanB = b.pertemuanKe ?? 999;
-          return pertemuanA - pertemuanB;
+          const pertemuanA = a.pertemuanKe ?? 0;
+          const pertemuanB = b.pertemuanKe ?? 0;
+          return pertemuanB - pertemuanA;
         case 'title-asc':
           return (a.judul || '').localeCompare(b.judul || '');
         case 'title-desc':
@@ -502,24 +501,26 @@ export default function MateriAjarPage() {
   /** Tampilan 5 bintang (terisi sesuai rata-rata), klik untuk buka modal ulasan */
   const renderRatingStars = (item: any, starSize: 'sm' | 'md' = 'sm') => {
     const stats = statsMap[item.id];
-    if (!stats || stats.ratingCount === 0) {
-      return <span className="text-slate-300">—</span>;
-    }
-    const filled = Math.min(5, Math.max(0, Math.round(stats.average)));
+    // Jika belum ada ulasan, tampilkan 5 bintang kosong (filled = 0)
+    const average = stats?.average ?? 0;
+    const count = stats?.ratingCount ?? 0;
+    const filled = Math.min(5, Math.max(0, Math.round(average)));
     const sizeCls = starSize === 'sm' ? 'h-4 w-4' : 'h-5 w-5';
+
     return (
       <button
         type="button"
         onClick={() => setRatingModalItem({ id: item.id, judul: item.judul })}
-        className="inline-flex items-center gap-0.5 text-amber-500 hover:opacity-80 transition-opacity cursor-pointer"
-        title={`${stats.average} dari ${stats.ratingCount} ulasan — Klik untuk lihat ulasan`}
+        className="inline-flex items-center gap-0.5 text-amber-500 hover:opacity-80 transition-opacity cursor-pointer group/stars"
+        title={count > 0 ? `${average} dari ${count} ulasan — Klik untuk beri ulasan` : 'Belum ada ulasan — Klik untuk beri ulasan'}
       >
         {[1, 2, 3, 4, 5].map((i) => (
           <Star
             key={i}
-            className={`${sizeCls} ${i <= filled ? 'fill-amber-500' : 'fill-none text-slate-200'}`}
+            className={`${sizeCls} transition-all ${i <= filled ? 'fill-amber-500' : 'fill-none text-slate-200 group-hover/stars:text-slate-300'}`}
           />
         ))}
+        {count > 0 && <span className="ml-1 text-[10px] font-bold text-slate-400 group-hover/stars:text-teal-600">({count})</span>}
       </button>
     );
   };
@@ -572,8 +573,11 @@ export default function MateriAjarPage() {
               }}
               className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
             >
-              {availableYears.map(year => (
-                <option key={year} value={year}>{year}</option>
+              {!tahunAkademik && <option value="">Memuat...</option>}
+              {availableYears.map((year) => (
+                <option key={year} value={year}>
+                  {year} {activeConfig?.tahunAkademik === year ? '(Aktif)' : ''}
+                </option>
               ))}
             </select>
           </div>
@@ -588,8 +592,9 @@ export default function MateriAjarPage() {
               }}
               className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
             >
-              <option value="ganjil">Ganjil</option>
-              <option value="genap">Genap</option>
+              {!semester && <option value="">Memuat...</option>}
+              <option value="ganjil">Ganjil {activeConfig?.semester === 'ganjil' ? '(Aktif)' : ''}</option>
+              <option value="genap">Genap {activeConfig?.semester === 'genap' ? '(Aktif)' : ''}</option>
             </select>
           </div>
           <div>

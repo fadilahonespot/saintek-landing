@@ -20,7 +20,7 @@ export default async function BlogDetail({ params }: Props) {
   if (!rawArticle) notFound();
 
   // Increment views
-  await incrementArticleViews(rawArticle.documentId, rawArticle.views || 0);
+  await incrementArticleViews(rawArticle.documentId);
 
   const article = await hydrateArticleAuthor(rawArticle);
   const comments = await getCommentsByArticle(article.documentId);

@@ -14,10 +14,14 @@ interface GalleryProps {
 
 export default function Gallery({ data, globalData }: GalleryProps) {
     const campus = globalData;
-    const title = data.title || 'Kehidupan Kampus';
+
+    // Support both flattened and non-flattened Strapi response structures
+    const d = (data as any).attributes || data;
+
+    const title = d.title || 'Kehidupan Kampus';
 
     // Map Strapi media objects to the format required by GallerySlider
-    const localImages = data.images?.map((img: any) => ({
+    const localImages = d.images?.map((img: any) => ({
         src: img.url,
         alt: img.alternativeText || img.name
     }));
@@ -27,21 +31,23 @@ export default function Gallery({ data, globalData }: GalleryProps) {
     if (!images || images.length === 0) return null;
 
     return (
-        <section className="relative border-b border-slate-200 bg-teal-50/30 py-16 sm:py-20 overflow-hidden">
+        <section className="relative border-b border-slate-200 bg-teal-50/30 py-12 sm:py-20 overflow-hidden">
             <div
                 aria-hidden
                 className="absolute inset-0 bg-cover bg-center opacity-[0.06]"
                 style={{ backgroundImage: campus?.assets?.backgroundPattern ? `url(${campus.assets.backgroundPattern})` : 'none' }}
             />
             <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
-                <h2 className="flex items-center gap-2 font-serif text-2xl font-bold text-slate-900 sm:text-3xl">
-                    <Images className="h-7 w-7 shrink-0 text-teal-600" />
+                <h2 className="flex items-center gap-2 font-serif text-xl sm:text-3xl font-bold text-slate-900">
+                    <Images className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 text-teal-600" />
                     {title}
                 </h2>
-                <p className="mt-2 text-base text-slate-600">
+                <p className="mt-2 text-sm sm:text-base text-slate-600">
                     Aktivitas dan suasana kampus
                 </p>
-                <GallerySlider images={images} />
+                <div className="mt-8 sm:mt-10">
+                    <GallerySlider images={images} />
+                </div>
             </div>
         </section>
     );

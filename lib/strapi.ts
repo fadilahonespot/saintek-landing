@@ -139,9 +139,16 @@ function toYoutubeEmbedUrl(url: string | null | undefined): string {
  * Semua path yang dimulai dengan "/" diubah jadi URL Strapi (mis. /gedung-depan.jpg → http://localhost:1337/gedung-depan.jpg).
  * URL yang sudah penuh (http/https) dikembalikan as-is.
  */
+/**
+ * Ubah path media menjadi URL penuh melalui server Strapi.
+ */
 export function resolveStrapiMediaUrl(url: string | null | undefined): string | null {
   if (!url || typeof url !== "string") return null;
+
+  // Jika sudah URL lengkap (http/https), biarkan
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
+
+  // Semua path relatif dianggap dari folder public Strapi
   const path = url.startsWith("/") ? url : `/${url}`;
   const base = STRAPI_URL.replace(/\/$/, "");
   return `${base}${path}`;
@@ -158,7 +165,7 @@ export type CampusLandingData = {
   welcome: { title: string; name: string; position: string; image: string; quote: string };
   about: { title: string; description: string; vision: string; mission: string[] };
   stats: Array<{ label: string; value: string }>;
-  pmb: { title: string; subtitle: string; description: string; ctaText: string; ctaUrl: string; period: string };
+  pmb: { title: string; subtitle: string; description: string; ctaText: string; ctaUrl: string; ctaSecondaryText?: string; ctaSecondaryUrl?: string; period: string };
   contact: {
     title: string;
     address: string;
@@ -203,6 +210,7 @@ export type CampusLandingData = {
     subtitle: string;
     items: Array<{ title: string; slug: string; excerpt: string; coverImage?: string; publishedAt?: string; authorName?: string }>;
   };
+  announcements?: StrapiAnnouncement[];
   features: { title: string; subtitle: string; items: Array<{ title: string; desc: string; icon: string; gradient?: string }> };
   sections?: any[];
   mapEmbedUrl: string;
@@ -252,22 +260,6 @@ export type StrapiSite = {
   tagline?: string;
   shortDesc?: string;
   websiteUrl?: string;
-  welcomeTitle?: string;
-  welcomeName?: string;
-  welcomePosition?: string;
-  welcomeQuote?: string;
-  welcomeImage?: string;
-  aboutTitle?: string;
-  aboutDescription?: string;
-  aboutVision?: string;
-  aboutMission?: string[] | unknown;
-  stats?: Array<{ label: string; value: string }> | unknown;
-  pmbTitle?: string;
-  pmbSubtitle?: string;
-  pmbDescription?: string;
-  pmbCtaText?: string;
-  pmbCtaUrl?: string;
-  pmbPeriod?: string;
   contactTitle?: string;
   contactAddress?: string;
   contactPhone?: string;
@@ -279,17 +271,9 @@ export type StrapiSite = {
   footerLinks?: Array<{ label: string; href: string }> | unknown;
   footerExternalLinks?: Array<{ label: string; href: string }> | unknown;
   assetLogo?: string;
-  assetHeroImage?: string;
   assetBackgroundPattern?: string;
-  assetGallery?: string[] | unknown;
-  mapEmbedUrl?: string;
-  videoTitle?: string;
-  videoEmbedUrl?: string;
-  featuresTitle?: string;
-  featuresSubtitle?: string;
-  features?: Array<{ title: string; desc: string; icon: string; gradient?: string }> | unknown;
-  sections?: any[];
   whatsappNumber?: string;
+  sections?: any[];
 };
 
 export type StrapiFacility = {
@@ -427,7 +411,7 @@ export type StrapiComment = {
 async function fetchApi<T>(endpoint: string): Promise<T> {
   const url = `${STRAPI_URL}${endpoint}`;
   const res = await fetch(url, {
-    next: { revalidate: 60 },
+    cache: "no-store", // Disable cache to get fresh data always
     headers: { "Content-Type": "application/json" },
   });
   if (!res.ok) {
@@ -491,8 +475,9 @@ export async function getAnnouncementBySlug(
 
 /** Satu halaman by slug dengan dukungan Dynamic Zones (Page Builder) */
 export async function getPageBySlug(slug: string): Promise<StrapiPage | null> {
+  const sectionsPopulate = "populate[sections][populate]=*&populate[sections][on][sections.features][populate][items][populate]=*&populate[sections][on][sections.faq][populate][items][populate]=*&populate[sections][on][sections.hero][populate][badges][populate]=*&populate[sections][on][sections.hero][populate][bgImage][populate]=*";
   const data = await fetchApi<{ data: StrapiPage[] }>(
-    `/api/pages?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live&populate[sections][populate]=*`
+    `/api/pages?filters[slug][$eq]=${encodeURIComponent(slug)}&publicationState=live&${sectionsPopulate}`
   );
   const item = data.data?.[0] ?? null;
   return item;
@@ -501,14 +486,6 @@ export async function getPageBySlug(slug: string): Promise<StrapiPage | null> {
 const live = "status=published";
 
 /** Single type Site (landing settings) */
-export async function getSite(): Promise<StrapiSite | null> {
-  try {
-    const data = await fetchApi<{ data: StrapiSite | null }>("/api/site?populate[sections][populate]=*");
-    return data.data ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /** Facilities (published) */
 export async function getFacilities(): Promise<StrapiFacility[]> {
@@ -600,10 +577,11 @@ export async function getPartners(): Promise<StrapiPartner[]> {
 }
 
 /** Testimonials (published) */
-export async function getTestimonials(): Promise<StrapiTestimonial[]> {
+export async function getTestimonials(limit?: number): Promise<StrapiTestimonial[]> {
   try {
+    const limitQuery = limit ? `&pagination[limit]=${limit}` : "";
     const data = await fetchApi<{ data: StrapiTestimonial[] }>(
-      `/api/testimonials?${live}&populate=photo&sort=createdAt:asc`
+      `/api/testimonials?${live}&populate=photo&sort=createdAt:asc${limitQuery}`
     );
     const testimonials = data.data ?? [];
     return testimonials.map(t => {
@@ -874,27 +852,48 @@ export async function hydrateArticleAuthor(article: StrapiArticle): Promise<Stra
 /**
  * Increment jumlah artikel dibaca (views)
  */
-export async function incrementArticleViews(documentId: string, currentViews: number) {
+export async function incrementArticleViews(documentId: string) {
   try {
-    // Gunakan fetch langsung untuk menghindari cache
-    const res = await fetch(`${STRAPI_URL}/api/articles/${documentId}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        // Catatan: Jika API dilindungi, butuh API Token di sini.
-        // Namun biasanya untuk statistik publik dibuat publik di Strapi Roles.
-      },
-      body: JSON.stringify({
-        data: {
-          views: (currentViews || 0) + 1,
-        },
-      }),
+    // Gunakan POST ke endpoint khusus /view yang kita buat di Strapi
+    const res = await fetch(`${STRAPI_URL}/api/articles/${documentId}/view`, {
+      method: "POST",
       cache: 'no-store'
     });
     return res.ok;
   } catch (error) {
     console.error(`[Strapi] Gagal increment views untuk ${documentId}:`, error);
     return false;
+  }
+}
+
+/** Single type Site (landing settings) */
+export async function getSite(): Promise<StrapiSite | null> {
+  try {
+    // Gabungan query populate untuk Strapi 5 yang stabil
+    // Kita list satu-satu field relational penting di top level + wildcard untuk Dynamic Zone
+    // Gabungan query populate untuk Strapi 5 yang stabil dan teruji
+    // 1. populate[0]=* : Mengambil semua field primitif dan media level 1
+    // 2. populate[sections][populate]=* : Mengambil data di dalam Dynamic Zone (termasuk media komponen)
+    // Strategi populate Strapi 5 yang lebih robust untuk Dynamic Zone
+    // Kita list populate level 1 (*) untuk top-level fields
+    // Dan populate level 2 untuk sections agar field di dalam komponen terbaca
+    const query = new URLSearchParams({
+      "populate[0]": "*",
+      "populate[sections][populate]": "*",
+      "populate[assetLogo][populate]": "*",
+      "populate[assetBackgroundPattern][populate]": "*",
+    }).toString();
+
+    const data = await fetchApi<{ data: StrapiSite | null }>(`/api/site?${query}`);
+
+    if (!data.data) return null;
+
+    // Support Strapi 5 response flattening in fetchApi or here
+    const site = (data.data as any).attributes || data.data;
+    return site as StrapiSite;
+  } catch (error) {
+    console.error("[Strapi] Error in getSite:", error);
+    return null;
   }
 }
 
@@ -915,8 +914,42 @@ export function excerpt(text: unknown, maxLen = 120): string {
 
 /** Gabungan data Strapi + fallback campus untuk landing page */
 async function getLandingDataUncached(): Promise<CampusLandingData> {
+  // 1. Ambil data konfigurasi situs (Site) terlebih dahulu
+  // Ini krusial karena kita butuh info seksi apa saja yang aktif
+  const site = await getSite();
+
+  if (!site) {
+    // Jika Strapi mati atau Site belum diset, langsung kembalikan fallback
+    return {
+      ...campusFallback,
+      headerLinks: (campusFallback as any).headerLinks || [],
+      headerCtas: (campusFallback as any).headerCtas || [],
+      about: {
+        ...campusFallback.about,
+        mission: [...campusFallback.about.mission] // spread to convert readonly to mutable string[]
+      },
+      assets: { ...campusFallback.assets }
+    } as unknown as CampusLandingData;
+  }
+
+  // Helper untuk mengecek apakah sebuah seksi aktif di Dynamic Zone
+  const hasSection = (componentName: string) =>
+    site.sections?.some((s: any) => s.__component === componentName && !s.isHidden);
+
+  // Ambil limit dari komponen di CMS jika tersedia
+  const newsSection = site.sections?.find((s: any) => s.__component === 'sections.news');
+  const blogSection = site.sections?.find((s: any) => s.__component === 'sections.blog');
+  const agendaSection = site.sections?.find((s: any) => s.__component === 'sections.agenda');
+  const testimonialSection = site.sections?.find((s: any) => s.__component === 'sections.testimonials');
+
+  const newsLimit = newsSection?.limit || 3;
+  const blogLimit = blogSection?.limit || 3;
+  const agendaLimit = agendaSection?.limit || 6;
+  const testimonialLimit = testimonialSection?.limit || 10;
+
+  // 2. Fetch data tambahan HANYA jika seksi tersebut aktif
+  // Ini menghemat banyak waktu load karena tidak mem-populate data yang tidak tampil
   const [
-    site,
     facilities,
     programs,
     achievements,
@@ -928,28 +961,23 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
     agendaItems,
     accreditations,
     articles,
+    announcements,
   ] = await Promise.all([
-    getSite(),
-    getFacilities(),
-    getPrograms(),
-    getAchievements(),
-    getScholarships(),
-    getQuickLinks(),
-    getPartners(),
-    getTestimonials(),
-    getFaqs(),
-    getAgendaItems(6), // Limit 5 items untuk landing page
-    getAccreditations(),
-    getArticles(3),
+    hasSection('sections.features') ? getFacilities() : Promise.resolve([] as StrapiFacility[]),
+    (hasSection('sections.programs-list') || hasSection('sections.about')) ? getPrograms() : Promise.resolve([] as any[]),
+    hasSection('sections.achievements') ? getAchievements() : Promise.resolve([] as any[]),
+    hasSection('sections.pmb') ? getScholarships() : Promise.resolve([] as any[]),
+    Promise.resolve([] as any[]), // quickLinks biasanya diderive dari footer/site
+    hasSection('sections.partners') ? getPartners() : Promise.resolve([] as any[]),
+    hasSection('sections.testimonials') ? getTestimonials(testimonialLimit) : Promise.resolve([] as any[]),
+    hasSection('sections.faq') ? getFaqs() : Promise.resolve([] as StrapiFaq[]),
+    hasSection('sections.agenda') ? getAgendaItems(agendaLimit) : Promise.resolve([] as StrapiAgendaItem[]),
+    Promise.resolve([] as StrapiAccreditation[]), // accreditations
+    hasSection('sections.blog') ? getArticles(blogLimit) : Promise.resolve([] as StrapiArticle[]),
+    hasSection('sections.news') ? getAnnouncements(newsLimit) : Promise.resolve([] as StrapiAnnouncement[]),
   ]);
 
   const c = campusFallback;
-  const stats: Array<{ label: string; value: string }> = (site?.stats != null && Array.isArray(site.stats))
-    ? [...(site.stats as Array<{ label: string; value: string }>)]
-    : [...c.stats];
-  const aboutMission: string[] = (site?.aboutMission != null && Array.isArray(site.aboutMission))
-    ? [...(site.aboutMission as string[])]
-    : [...c.about.mission];
   const contactSocial: Array<{ name: string; url: string; icon: string }> = (site?.contactSocial != null && Array.isArray(site.contactSocial))
     ? [...(site.contactSocial as Array<{ name: string; url: string; icon: string }>)]
     : [...c.contact.social];
@@ -959,9 +987,19 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
   const footerExtArr: Array<{ label: string; href: string }> = (site?.footerExternalLinks != null && Array.isArray(site.footerExternalLinks))
     ? [...(site.footerExternalLinks as Array<{ label: string; href: string }>)]
     : [...c.footer.externalLinks];
-  const galleryArr: string[] = (site?.assetGallery != null && Array.isArray(site.assetGallery))
-    ? (site.assetGallery as string[]).map((u) => resolveStrapiMediaUrl(u) ?? u).filter(Boolean) as string[]
-    : [...c.assets.gallery];
+
+  // Helper untuk mengekstrak URL dari field Media Strapi yang sangat fleksibel
+  const extractMediaUrl = (media: any) => {
+    if (!media) return null;
+    if (typeof media === 'string') return media;
+    // Strapi 5 direct
+    if (media.url) return media.url;
+    // Strapi 5 nested data.attributes
+    if (media.data?.attributes?.url) return media.data.attributes.url;
+    // Strapi 5 data simple
+    if (media.data?.url) return media.data.url;
+    return null;
+  };
 
   const headerLinks: CampusLandingData["headerLinks"] = (site?.headerLinks != null && Array.isArray(site.headerLinks))
     ? [...(site.headerLinks as any[])]
@@ -976,46 +1014,60 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
     ];
 
   return {
-    name: site?.siteName ?? c.name,
-    tagline: site?.tagline ?? c.tagline,
-    shortDesc: site?.shortDesc ?? c.shortDesc,
-    websiteUrl: site?.websiteUrl ?? c.websiteUrl,
+    name: site?.siteName || c.name,
+    tagline: site?.tagline || c.tagline,
+    shortDesc: site?.shortDesc || c.shortDesc,
+    websiteUrl: site?.websiteUrl || c.websiteUrl,
     headerLinks,
     headerCtas: (site?.headerCtas != null && Array.isArray(site.headerCtas))
       ? [...(site.headerCtas as any[])]
       : [
         { label: "Portal Siakad", href: "/siakad", icon: "ArrowRight", variant: "primary" },
       ],
-    welcome: {
-      title: site?.welcomeTitle ?? c.welcome.title,
-      name: site?.welcomeName ?? c.welcome.name,
-      position: site?.welcomePosition ?? c.welcome.position,
-      image: resolveStrapiMediaUrl(site?.welcomeImage ?? c.welcome.image) ?? c.welcome.image,
-      quote: site?.welcomeQuote ?? c.welcome.quote,
-    },
-    about: {
-      title: site?.aboutTitle ?? c.about.title,
-      description: site?.aboutDescription ?? c.about.description,
-      vision: site?.aboutVision ?? c.about.vision,
-      mission: aboutMission,
-    },
-    stats,
-    pmb: {
-      title: site?.pmbTitle ?? c.pmb.title,
-      subtitle: site?.pmbSubtitle ?? c.pmb.subtitle,
-      description: site?.pmbDescription ?? c.pmb.description,
-      ctaText: site?.pmbCtaText ?? c.pmb.ctaText,
-      ctaUrl: site?.pmbCtaUrl ?? c.pmb.ctaUrl,
-      period: site?.pmbPeriod ?? c.pmb.period,
-    },
+    welcome: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.welcome");
+      return {
+        title: s?.title || c.welcome.title,
+        name: s?.name || c.welcome.name,
+        position: s?.position || c.welcome.position,
+        image: resolveStrapiMediaUrl(extractMediaUrl(s?.image)) || c.welcome.image,
+        quote: s?.quote || c.welcome.quote,
+      };
+    })(),
+    about: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.about");
+      return {
+        title: s?.title || c.about.title,
+        description: s?.description || c.about.description,
+        vision: s?.vision || c.about.vision,
+        mission: (s?.mission && Array.isArray(s.mission)) ? [...s.mission] : [...c.about.mission],
+      };
+    })(),
+    stats: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.stats");
+      return (s?.stats && Array.isArray(s.stats)) ? [...s.stats] : [...c.stats];
+    })(),
+    pmb: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.pmb");
+      return {
+        title: s?.title || c.pmb.title,
+        subtitle: s?.subtitle || c.pmb.subtitle,
+        description: s?.description || c.pmb.description,
+        ctaText: s?.ctaText || c.pmb.ctaText,
+        ctaUrl: s?.ctaUrl || c.pmb.ctaUrl,
+        ctaSecondaryText: s?.ctaSecondaryText || c.pmb.ctaSecondaryText,
+        ctaSecondaryUrl: s?.ctaSecondaryUrl || c.pmb.ctaSecondaryUrl,
+        period: s?.period || c.pmb.period,
+      };
+    })(),
     contact: {
-      title: site?.contactTitle ?? c.contact.title,
-      address: site?.contactAddress ?? c.contact.address,
-      phone: site?.contactPhone ?? c.contact.phone,
-      email: site?.contactEmail ?? c.contact.email,
-      hours: site?.contactHours ?? c.contact.hours,
-      mapUrl: site?.contactMapUrl ?? c.contact.mapUrl,
-      whatsappNumber: site?.whatsappNumber ?? c.contact.whatsappNumber,
+      title: site?.contactTitle || c.contact.title,
+      address: site?.contactAddress || c.contact.address,
+      phone: site?.contactPhone || c.contact.phone,
+      email: site?.contactEmail || c.contact.email,
+      hours: site?.contactHours || c.contact.hours,
+      mapUrl: site?.contactMapUrl || c.contact.mapUrl,
+      whatsappNumber: site?.whatsappNumber || c.contact.whatsappNumber,
       social: contactSocial,
     },
     agenda: {
@@ -1023,25 +1075,13 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       subtitle: c.agenda.subtitle,
       items: agendaItems.length > 0
         ? agendaItems.map((a) => {
-          // Handle berbagai kemungkinan struktur poster
-          let posterUrl: string | undefined;
-          if (a.poster) {
-            const p = a.poster as any;
-            if (p.data?.attributes?.url) {
-              posterUrl = resolveStrapiMediaUrl(p.data.attributes.url) ?? undefined;
-            } else if (p.url) {
-              posterUrl = resolveStrapiMediaUrl(p.url) ?? undefined;
-            } else if (p.data?.url) {
-              posterUrl = resolveStrapiMediaUrl(p.data.url) ?? undefined;
-            }
-          }
           return {
             title: a.title ?? "",
             dateFrom: a.dateFrom ?? "",
             dateTo: a.dateTo,
             location: a.location ?? "",
             slug: a.slug ?? a.documentId,
-            poster: posterUrl,
+            poster: resolveStrapiMediaUrl(extractMediaUrl(a.poster)) || undefined,
           };
         })
         : c.agenda.items.map((x) => ({ ...x })),
@@ -1056,22 +1096,25 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
         }))
         : c.quickLinks.items.map((x) => ({ ...x })),
     },
-    faq: {
-      title: c.faq.title,
-      subtitle: c.faq.subtitle,
-      items: faqs.length > 0
-        ? faqs.map((f) => ({ question: f.question ?? "", answer: f.answer ?? "" }))
-        : c.faq.items.map((x) => ({ ...x })),
-    },
+    faq: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.faq");
+      return {
+        title: s?.title || c.faq.title,
+        subtitle: s?.subtitle || c.faq.subtitle,
+        items: faqs.length > 0
+          ? faqs.map((f) => ({ question: f.question ?? "", answer: f.answer ?? "" }))
+          : c.faq.items.map((x) => ({ ...x })),
+      };
+    })(),
     testimonials: {
-      title: c.testimonials.title,
-      subtitle: c.testimonials.subtitle,
+      title: testimonialSection?.title || c.testimonials.title,
+      subtitle: testimonialSection?.subtitle || c.testimonials.subtitle,
       items: testimonials.length > 0
-        ? testimonials.map((t) => ({
+        ? testimonials.map((t: any) => ({
           quote: t.quote ?? "",
           name: t.name ?? "",
           program: t.program ?? "",
-          photo: (typeof t.photo === 'string' ? t.photo : undefined),
+          photo: (typeof t.photo === 'string' ? t.photo : null),
         }))
         : c.testimonials.items.map((x) => ({ ...x, photo: x.photo })),
     },
@@ -1082,23 +1125,66 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
         ? facilities.map((f) => ({
           title: f.title ?? "",
           description: f.description ?? "",
-          image: resolveStrapiMediaUrl(f.image?.url) ?? undefined,
+          image: resolveStrapiMediaUrl(extractMediaUrl(f.image)) || undefined,
         }))
         : c.facilities.items.map((x) => ({ ...x })),
     },
     features: {
-      title: site?.featuresTitle ?? c.features.title,
-      subtitle: site?.featuresSubtitle ?? c.features.subtitle,
-      items: Array.isArray(site?.features) && site.features.length > 0
-        ? (site.features as any[]).map(f => ({
-          title: f.title ?? "",
-          desc: f.desc ?? "",
-          icon: f.icon ?? "Star",
-          gradient: f.gradient
-        }))
-        : c.features.items.map((x) => ({ ...x })),
+      title: c.features.title,
+      subtitle: c.features.subtitle,
+      items: c.features.items.map((x) => ({ ...x })),
     },
-    sections: site?.sections || [],
+    sections: (site?.sections || []).map((section: any) => {
+      // Pastikan data bersih
+      const s = { ...(section.attributes || section) };
+
+      // 1. Resolve media fields (single & multiple)
+      const mediaFields = ['bgImage', 'image', 'photo', 'cover', 'thumbnail', 'logo', 'images'];
+      mediaFields.forEach(field => {
+        if (!s[field]) return;
+
+        if (Array.isArray(s[field])) {
+          s[field] = s[field].map((img: any) => {
+            const url = extractMediaUrl(img);
+            if (!url) return img;
+            const fullUrl = resolveStrapiMediaUrl(url);
+            return typeof img === 'object' ? { ...img, url: fullUrl } : { url: fullUrl };
+          });
+        } else {
+          const url = extractMediaUrl(s[field]);
+          if (url) {
+            const fullUrl = resolveStrapiMediaUrl(url);
+            s[field] = typeof s[field] === 'object' ? { ...s[field], url: fullUrl } : { url: fullUrl };
+          }
+        }
+      });
+
+      // 2. Resolve media di dalam array 'items', 'badges', atau 'features' (repeatable components)
+      const arrayFields = ['items', 'badges', 'features'];
+      arrayFields.forEach(arrField => {
+        if (Array.isArray(s[arrField])) {
+          s[arrField] = s[arrField].map((item: any) => {
+            // Kita keluarkan 'icon' karena biasanya berisi nama Lucide Icon (string)
+            const subMediaFields = ['image', 'photo', 'cover', 'thumbnail', 'poster'];
+            subMediaFields.forEach(field => {
+              const url = extractMediaUrl(item[field]);
+              if (url) {
+                const fullUrl = resolveStrapiMediaUrl(url);
+                item[field] = typeof item[field] === 'object' ? { ...item[field], url: fullUrl } : { url: fullUrl };
+              }
+            });
+            return item;
+          });
+        }
+      });
+
+      // 3. Konversi URL YouTube jika ini adalah komponen video
+      if (s.__component === 'sections.video' && s.embedUrl) {
+        s.embedUrl = toYoutubeEmbedUrl(s.embedUrl);
+      }
+
+      return s;
+    }),
     programs: programs.length > 0
       ? programs.map((p) => {
         // Logika ekstraksi logo yang lebih kuat untuk Strapi 5
@@ -1107,7 +1193,7 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
           ? (logo.url.startsWith('http') ? logo.url : `${STRAPI_URL}${logo.url}`)
           : undefined;
 
-        const fallbackProdi = c.programs.find(x => x.slug === p.slug || x.name === p.name);
+        const fallbackProdi = c.programs.find((x: any) => x.slug === p.slug || x.name === p.name);
 
         return {
           name: p.name ?? "",
@@ -1128,12 +1214,12 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
           gelar: p.gelar || undefined,
           masaStudi: p.masaStudi || undefined,
           fotoKaprodiUrl: p.fotoKaprodi?.url ? (p.fotoKaprodi.url.startsWith('http') ? p.fotoKaprodi.url : `${STRAPI_URL}${p.fotoKaprodi.url}`) : undefined,
-          scholarships: p.scholarships?.map(s => ({
+          scholarships: p.scholarships?.map((s: any) => ({
             name: s.name ?? "",
             deadline: s.deadline ?? "",
             link: s.link ?? ""
           })),
-          partners: p.partners?.map(m => {
+          partners: p.partners?.map((m: any) => {
             let logoUrl: string | null = null;
             if (typeof m.logo === 'string') {
               logoUrl = m.logo;
@@ -1146,7 +1232,7 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
               logo: resolveStrapiMediaUrl(logoUrl)
             };
           }),
-          facilities: p.facilities?.map(f => ({
+          facilities: p.facilities?.map((f: any) => ({
             title: f.title ?? "",
             description: f.description ?? "",
             image: resolveStrapiMediaUrl(f.image?.url) ?? undefined,
@@ -1155,48 +1241,54 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
         };
       })
       : c.programs.map((x) => ({ ...x })),
-    achievements: {
-      title: c.achievements.title,
-      subtitle: c.achievements.subtitle,
-      items: achievements.length > 0
-        ? achievements.map((a) => ({
-          title: a.title ?? "",
-          year: a.year ?? "",
-          description: a.description ?? "",
-        }))
-        : c.achievements.items.map((x) => ({ ...x })),
-    },
-    video: (() => {
-      const raw = site?.videoEmbedUrl ?? c.video.embedUrl ?? "";
-      const embedUrl = toYoutubeEmbedUrl(raw) || "";
+    achievements: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.achievements");
       return {
-        title: site?.videoTitle ?? c.video.title,
-        embedUrl,
-        placeholder: !embedUrl,
+        title: s?.title || c.achievements.title,
+        subtitle: s?.subtitle || c.achievements.subtitle,
+        showSubtitle: s?.showSubtitle ?? true,
+        items: achievements.length > 0
+          ? achievements.map((a: any) => ({
+            title: a.title ?? "",
+            year: a.year ?? "",
+            description: a.description ?? "",
+          }))
+          : c.achievements.items.map((x: any) => ({ ...x })),
       };
     })(),
+    video: (() => {
+      return {
+        title: c.video.title,
+        embedUrl: toYoutubeEmbedUrl(c.video.embedUrl) || "",
+        placeholder: !c.video.embedUrl,
+      };
+    })(),
+
     scholarships: {
       title: c.scholarships.title,
       subtitle: c.scholarships.subtitle,
       items: scholarships.length > 0
-        ? scholarships.map((s) => ({
+        ? scholarships.map((s: any) => ({
           name: s.name ?? "",
           deadline: s.deadline ?? "",
           link: s.link ?? "#",
         }))
         : c.scholarships.items.map((x) => ({ ...x })),
     },
-    partners: {
-      title: c.partners.title,
-      subtitle: c.partners.subtitle,
-      items: partners.length > 0
-        ? partners.map((p) => ({
-          name: p.name ?? "",
-          url: p.url ?? "#",
-          logo: (typeof p.logo === 'string' ? p.logo : null),
-        }))
-        : c.partners.items.map((x) => ({ ...x })),
-    },
+    partners: (() => {
+      const s = site?.sections?.find((x: any) => x.__component === "sections.partners");
+      return {
+        title: s?.title || c.partners.title,
+        subtitle: s?.subtitle || c.partners.subtitle,
+        items: partners.length > 0
+          ? partners.map((p) => ({
+            name: p.name ?? "",
+            url: p.url ?? "#",
+            logo: (typeof p.logo === 'string' ? p.logo : null),
+          }))
+          : c.partners.items.map((x) => ({ ...x })),
+      };
+    })(),
     accreditations:
       accreditations.length > 0
         ? {
@@ -1214,8 +1306,8 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
     blog:
       articles.length > 0
         ? {
-          title: "Berita & Artikel",
-          subtitle: "Informasi terbaru dari kampus",
+          title: blogSection?.title || "Berita & Artikel",
+          subtitle: blogSection?.subtitle || "Informasi terbaru dari kampus",
           items: await Promise.all(articles.map(async (a) => {
             const hydrated = await hydrateArticleAuthor(a);
             return {
@@ -1229,16 +1321,12 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
           })),
         }
         : undefined,
+    announcements,
     mapEmbedUrl: (() => {
-      // Prioritaskan mapEmbedUrl dari Strapi, lalu fallback ke mapUrl atau address
-      const embedUrl = site?.mapEmbedUrl ?? c.mapEmbedUrl ?? "";
+      // Prioritaskan mapUrl atau address dari kontak global
       const mapUrl = site?.contactMapUrl ?? c.contact.mapUrl;
       const address = site?.contactAddress ?? c.contact.address;
 
-      // Gunakan fungsi yang sama dengan agenda page untuk konsistensi
-      if (embedUrl) {
-        return toGoogleMapsEmbedUrlSimple(embedUrl);
-      }
       if (mapUrl) {
         return toGoogleMapsEmbedUrlSimple(mapUrl);
       }
@@ -1248,17 +1336,18 @@ async function getLandingDataUncached(): Promise<CampusLandingData> {
       return "";
     })(),
     assets: {
-      logo: resolveStrapiMediaUrl(site?.assetLogo ?? c.assets.logo) ?? c.assets.logo,
+      logo: resolveStrapiMediaUrl(extractMediaUrl(site?.assetLogo)) ?? c.assets.logo,
       logoIcon: resolveStrapiMediaUrl(c.assets.logoIcon) ?? c.assets.logoIcon,
-      heroImage: resolveStrapiMediaUrl(site?.assetHeroImage ?? c.assets.heroImage) ?? c.assets.heroImage,
-      backgroundPattern: resolveStrapiMediaUrl(site?.assetBackgroundPattern ?? c.assets.backgroundPattern) ?? c.assets.backgroundPattern,
-      gallery: galleryArr,
+      heroImage: c.assets.heroImage,
+      backgroundPattern: resolveStrapiMediaUrl(extractMediaUrl(site?.assetBackgroundPattern)) ?? c.assets.backgroundPattern,
+      gallery: [...c.assets.gallery],
     },
     footer: {
       copyright: site?.footerCopyright ?? c.footer.copyright,
       links: footerLinksArr,
       externalLinks: footerExtArr,
     },
+
   };
 }
 

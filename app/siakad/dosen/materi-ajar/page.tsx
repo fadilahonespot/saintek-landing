@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getMateriAjarJadwal, getMateriAjarList, createMateriAjar, updateMateriAjar, uploadFile, getMateriAjarStats, getTahunAkademikAktif } from '../../lib/api';
-import { FileText, Plus, Loader2, ExternalLink, Star, MessageCircle, Pencil, Eye, EyeOff, Upload, Gamepad2, Trash2, CheckCircle2, List, X } from 'lucide-react';
+import { getDosenByNidn, getMateriAjarJadwal, getMateriAjarList, createMateriAjar, updateMateriAjar, uploadFile, getMateriAjarStats, getTahunAkademikAktif, getAcademicInfo, getStrapiMediaUrl } from '../../lib/api';
 import { showToast } from '../../components/Toast';
+import * as XLSX from 'xlsx';
+import { FileText, Plus, Loader2, ExternalLink, Star, MessageCircle, Pencil, Eye, EyeOff, Upload, Gamepad2, Trash2, CheckCircle2, List, X, Download, FileJson, FileSpreadsheet, Printer, ClipboardList, ArrowLeft } from 'lucide-react';
 import MateriAjarRatingModal from '../../components/MateriAjarRatingModal';
 import MateriAjarCommentsModal from '../../components/MateriAjarCommentsModal';
 import MateriAjarDetailModal from '../../components/MateriAjarDetailModal';
@@ -13,6 +14,213 @@ import TugasSubmissionsModal from '../../components/TugasSubmissionsModal';
 import QuizSubmissionsModal from '../../components/QuizSubmissionsModal';
 
 const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337';
+
+// ---------- Bulk Quiz Import Modal ----------
+function BulkQuizImportModal({ onImport, onClose }: { onImport: (questions: any[], mode: 'append' | 'replace') => void; onClose: () => void }) {
+  const [tab, setTab] = useState<'aiken' | 'excel'>('aiken');
+  const [mode, setMode] = useState<'append' | 'replace'>('append');
+  const [aikenText, setAikenText] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAikenImport = () => {
+    if (!aikenText.trim()) return showToast('Masukkan teks format Aiken', 'error');
+
+    try {
+      const lines = aikenText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+      const parsed: any[] = [];
+      let currentQ: any = null;
+
+      for (const line of lines) {
+        if (line.match(/^[A-Z][.)]\s/i)) {
+          if (currentQ) currentQ.options.push(line.substring(2).trim());
+        } else if (line.toUpperCase().startsWith('ANSWER:')) {
+          if (currentQ) {
+            const ansChar = line.split(':')[1].trim().toUpperCase();
+            currentQ.correctAnswer = ansChar.charCodeAt(0) - 65;
+            parsed.push(currentQ);
+            currentQ = null;
+          }
+        } else {
+          if (currentQ) parsed.push(currentQ);
+          currentQ = {
+            id: Math.random(),
+            question: line,
+            options: [],
+            correctAnswer: 0
+          };
+        }
+      }
+      if (currentQ) parsed.push(currentQ);
+
+      const valid = parsed.filter(q => q.question && q.options.length >= 2);
+      if (valid.length === 0) throw new Error('Format Aiken tidak valid atau tidak ditemukan soal');
+
+      onImport(valid, mode);
+      showToast(`Berhasil mengimpor ${valid.length} soal`, 'success');
+      onClose();
+    } catch (err: any) {
+      showToast(err.message || 'Gagal mengurai format Aiken', 'error');
+    }
+  };
+
+  const handleExcelImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: 'binary' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws) as any[];
+
+        const parsed = rows.map((r, idx) => {
+          const options = [
+            r['Opsi A'] || r['A'],
+            r['Opsi B'] || r['B'],
+            r['Opsi C'] || r['C'],
+            r['Opsi D'] || r['D'],
+            r['Opsi E'] || r['E']
+          ].filter(o => o !== undefined && o !== '').map(o => String(o).trim());
+
+          const ans = String(r['Kunci Jawaban'] || r['Kunci'] || r['Answer'] || 'A').toUpperCase();
+          const correctIdx = ans.charCodeAt(0) - 65;
+
+          return {
+            id: Math.random() + idx,
+            question: String(r['Pertanyaan'] || r['Question'] || '').trim(),
+            options,
+            correctAnswer: correctIdx >= 0 && correctIdx < options.length ? correctIdx : 0
+          };
+        }).filter(q => q.question && q.options.length >= 2);
+
+        if (parsed.length === 0) throw new Error('File Excel kosong atau format tidak sesuai');
+        onImport(parsed, mode);
+        showToast(`Berhasil mengimpor ${parsed.length} soal`, 'success');
+        onClose();
+      } catch (err: any) {
+        showToast(err.message || 'Gagal membaca file Excel', 'error');
+      }
+    };
+    reader.readAsBinaryString(file);
+  };
+
+  const downloadTemplate = () => {
+    const data = [
+      { 'Pertanyaan': 'Contoh pertanyaan 1?', 'Opsi A': 'Jawaban A', 'Opsi B': 'Jawaban B', 'Opsi C': 'Jawaban C', 'Opsi D': 'Jawaban D', 'Kunci Jawaban': 'A' }
+    ];
+    const ws = XLSX.utils.json_to_sheet(data);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Kuis');
+    XLSX.writeFile(wb, 'Template_Bank_Soal_Kuis.xlsx');
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-rose-50/30">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-rose-500 text-white rounded-2xl shadow-lg shadow-rose-200">
+              <Upload className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 leading-tight">Bulk Import Bank Soal</h3>
+              <p className="text-xs text-slate-500 font-medium">Unggah banyak soal sekaligus</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded-full transition-colors">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="p-6">
+          <div className="flex p-1 bg-slate-100 rounded-2xl mb-6">
+            <button
+              onClick={() => setTab('aiken')}
+              className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${tab === 'aiken' ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              <FileJson className="h-4 w-4" /> Aiken Format (Teks)
+            </button>
+            <button
+              onClick={() => setTab('excel')}
+              className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${tab === 'excel' ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              <FileSpreadsheet className="h-4 w-4" /> Excel / CSV
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 p-3 bg-rose-50/50 rounded-2xl border border-rose-100 mb-6">
+            <label className="text-[10px] font-black text-rose-900 uppercase tracking-widest ml-1">Mode Impor:</label>
+            <div className="flex gap-2 flex-1">
+              <button
+                onClick={() => setMode('append')}
+                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${mode === 'append' ? 'bg-rose-500 text-white shadow-md shadow-rose-200' : 'bg-white text-slate-500 border border-slate-200'}`}
+              >
+                Tambah Ke Daftar (Merge)
+              </button>
+              <button
+                onClick={() => setMode('replace')}
+                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all ${mode === 'replace' ? 'bg-rose-500 text-white shadow-md shadow-rose-200' : 'bg-white text-slate-500 border border-slate-200'}`}
+              >
+                Ganti Semua (Overwrite)
+              </button>
+            </div>
+          </div>
+
+          {tab === 'aiken' ? (
+            <div className="space-y-4">
+              <div className="bg-amber-50 border border-amber-100 p-4 rounded-2xl">
+                <h4 className="text-[10px] font-black text-amber-900 uppercase tracking-wider mb-1">Contoh Format Aiken (Teks)</h4>
+                <pre className="text-[9px] font-mono text-amber-700 leading-relaxed bg-white/50 p-3 rounded-xl">
+                  {`Pertanyaan kuis di sini?
+A. Pilihan satu
+B. Pilihan dua
+C. Pilihan tiga
+ANSWER: A`}
+                </pre>
+              </div>
+              <textarea
+                value={aikenText}
+                onChange={(e) => setAikenText(e.target.value)}
+                placeholder="Paste daftar soal format Aiken di sini..."
+                rows={8}
+                className="w-full bg-slate-50 border-2 border-slate-100 focus:border-rose-500 focus:bg-white rounded-2xl p-4 text-sm font-medium transition-all outline-none resize-none"
+              />
+              <button
+                onClick={handleAikenImport}
+                className="w-full py-4 bg-rose-600 text-white rounded-2xl font-black text-sm shadow-xl shadow-rose-200 hover:bg-rose-700 active:scale-95 transition-all"
+              >
+                Impor Sekarang
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <div className="border-4 border-dashed border-slate-100 rounded-3xl p-10 text-center flex flex-col items-center gap-4 hover:border-rose-200 hover:bg-rose-50/30 transition-all cursor-pointer group" onClick={() => fileInputRef.current?.click()}>
+                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <FileSpreadsheet className="h-8 w-8 text-slate-300 group-hover:text-rose-500" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-700">Pilih File Excel Kuis</h4>
+                  <p className="text-xs text-slate-400 mt-1">Gunakan template yang disediakan agar data terbaca</p>
+                </div>
+                <input type="file" ref={fileInputRef} className="hidden" accept=".xlsx,.xls,.csv" onChange={handleExcelImport} />
+                <button className="px-6 py-2 bg-white text-rose-600 rounded-xl text-xs font-black ring-1 ring-slate-100 group-hover:ring-rose-200 transition-all">Pilih Berkas</button>
+              </div>
+
+              <button
+                onClick={downloadTemplate}
+                className="w-full py-4 text-slate-500 hover:text-rose-600 font-bold text-xs flex items-center justify-center gap-2 border-2 border-dashed border-slate-100 rounded-2xl hover:bg-rose-50/50 hover:border-rose-100 transition-all"
+              >
+                <Download className="h-4 w-4" /> Unduh Template Excel
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function DosenMateriAjarPage() {
   const { user, token } = useAuth();
@@ -39,9 +247,12 @@ export default function DosenMateriAjarPage() {
   const [activeConfig, setActiveConfig] = useState<{ tahunAkademik: string; semester: string } | null>(null);
   const [jadwalList, setJadwalList] = useState<any[]>([]);
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>(() => searchParams.get('jadwalId') || '');
+  const formRef = useRef<HTMLDivElement>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [list, setList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
   const [form, setForm] = useState({
     jenis: 'materi',
     judul: '',
@@ -57,8 +268,461 @@ export default function DosenMateriAjarPage() {
     quizDuration: '',
   });
   const [file, setFile] = useState<File | null>(null);
+  const [isExistingFileRemoved, setIsExistingFileRemoved] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [statsMap, setStatsMap] = useState<Record<number, { average: number; ratingCount: number; commentCount: number }>>({});
+
+  useEffect(() => {
+    if (!token) return;
+    getAcademicInfo(token).then((res) => {
+      if (res.data) setAcademicInfo(res.data);
+    });
+  }, [token]);
+
+  const handlePrintQuiz = () => {
+    const questions = Array.isArray((form as any).questions)
+      ? (form as any).questions
+      : (() => {
+        try {
+          const parsed = JSON.parse((form as any).questions || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+
+    if (questions.length === 0) {
+      showToast('Tidak ada pertanyaan untuk dicetak. Masukkan soal terlebih dahulu.', 'error');
+      return;
+    }
+
+    if (!academicInfo) {
+      showToast('Data akademik belum dimuat, silakan coba sesaat lagi.', 'info');
+      return;
+    }
+
+    const selectedJadwal = jadwalList.find(j => String(j.id) === selectedJadwalId);
+    const courseName = selectedJadwal?.matakuliah?.nama || 'Mata Kuliah';
+    const classLabel = selectedJadwal?.kelas || '';
+    const lecturerName = [dosen?.gelarDepan, dosen?.nama, dosen?.gelarBelakang].filter(Boolean).join(' ') || 'Dosen Pengampu';
+
+    // Get faculty name from dosen data or fallback to academicInfo
+    const faculty = dosen?.programs?.[0]?.faculty_rel || {};
+    const namaFakultas = faculty.namaFakultas || academicInfo.namaFakultas || 'Fakultas ....................';
+    const logoUrl = getStrapiMediaUrl(academicInfo.logoUrl) || "/Universitas_Saintek_Muhammadiyah.png";
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Cetak Soal Kuis - ${form.judul}</title>
+          <style>
+            @media print {
+              @page { margin: 1cm 1.5cm; }
+              .no-print { display: none; }
+            }
+            body { 
+              font-family: 'Times New Roman', Times, serif; 
+              color: #000; 
+              padding: 0; 
+              margin: 0;
+              line-height: 1.4; 
+            }
+            .container { max-width: 850px; margin: 0 auto; padding: 10px; }
+            
+            /* Kop Surat Styles (Synced with Laporan Mengajar) */
+            .kop-surat { 
+              border-bottom: 4px double #000; 
+              padding-bottom: 12px; 
+              margin-bottom: 25px; 
+              display: flex; 
+              align-items: center; 
+              gap: 20px;
+            }
+            .logo-img { 
+              width: 90px; 
+              height: 90px; 
+              object-fit: contain;
+              flex-shrink: 0;
+            }
+            .kop-text { text-align: center; flex: 1; pr: 20px; }
+            .kop-text h1 { margin: 0; font-size: 19px; font-weight: bold; text-transform: uppercase; line-height: 1.2; }
+            .kop-text h2 { margin: 2px 0; font-size: 17px; font-weight: bold; text-transform: uppercase; line-height: 1.2; }
+            .kop-text .info { font-size: 10px; margin-top: 5px; font-family: sans-serif; color: #444; }
+            
+            /* Info Section */
+            .info-section { 
+              margin: 25px 0; 
+              font-size: 14px;
+              border-bottom: 1px solid #000;
+              padding-bottom: 15px;
+            }
+            .info-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 8px 50px;
+            }
+            .info-item { display: flex; }
+            .info-label { width: 120px; font-weight: bold; flex-shrink: 0; }
+            .info-sep { margin: 0 8px; }
+            
+            .doc-title { 
+              text-align: center; 
+              font-size: 17px; 
+              font-weight: bold; 
+              text-decoration: underline; 
+              margin-bottom: 25px; 
+              text-transform: uppercase; 
+              letter-spacing: 1px;
+            }
+            
+            /* Questions */
+            .questions-list { margin-top: 25px; }
+            .question-block { margin-bottom: 22px; page-break-inside: avoid; }
+            .question-header { display: flex; gap: 10px; font-weight: normal; margin-bottom: 8px; font-size: 15px; }
+            .options-grid { 
+              display: grid; 
+              grid-template-columns: 1fr; 
+              padding-left: 25px; 
+              gap: 4px;
+              font-size: 14px;
+            }
+            .option-item { display: flex; gap: 10px; }
+            .option-mark { width: 20px; font-weight: bold; }
+            
+            footer {
+              margin-top: 50px;
+              display: flex;
+              justify-content: space-between;
+              font-size: 12px;
+            }
+            .signature-box { text-align: center; width: 250px; }
+            .sig-space { height: 75px; }
+
+            .instruction-box {
+               font-style: italic; 
+               font-size: 13px; 
+               margin-bottom: 25px; 
+               border: 1px dashed #000; 
+               padding: 12px; 
+               border-radius: 4px; 
+               line-height: 1.5;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="kop-surat">
+              <img src="${logoUrl}" alt="Logo" class="logo-img" />
+              <div class="kop-text">
+                <h1>${academicInfo.namaKampus}</h1>
+                <h2>${namaFakultas}</h2>
+                <div class="info">
+                  <p>${academicInfo.alamat}</p>
+                  <p>Telp: ${academicInfo.telepon} | Website: ${academicInfo.website} | Email: ${academicInfo.email}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="doc-title">LEMBAR SOAL KUIS MAHASISWA</div>
+            
+            <div class="info-section">
+              <div class="info-grid">
+                <div class="info-item">
+                  <span class="info-label">Mata Kuliah</span>
+                  <span class="info-sep">:</span>
+                  <span>${courseName}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Pertemuan</span>
+                  <span class="info-sep">:</span>
+                  <span>Ke-${form.pertemuanKe || '-'}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Kelas</span>
+                  <span class="info-sep">:</span>
+                  <span>${classLabel || '-'}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Waktu</span>
+                  <span class="info-sep">:</span>
+                  <span>${form.quizDuration || '-'} Menit</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Dosen</span>
+                  <span class="info-sep">:</span>
+                  <span>${lecturerName}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Tahun / Sem.</span>
+                  <span class="info-sep">:</span>
+                  <span>${tahunAkademik} / ${semester.toUpperCase()}</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="instruction-box">
+              <strong>Petunjuk Umum:</strong><br>
+              1. Bacalah basmalah sebelum mengerjakan.<br>
+              2. Bacalah setiap butir pertanyaan dengan teliti.<br>
+              3. Pilihlah satu jawaban yang paling benar dengan memberi tanda silang (X) atau lingkaran (O) pada huruf A, B, C, D atau E.<br>
+              4. Kerjakan dengan jujur, mandiri, dan teliti.
+            </div>
+            
+            <div class="questions-list">
+              ${questions.map((q: any, idx: number) => `
+                <div class="question-block">
+                  <div class="question-header">
+                    <span style="font-weight:bold">${idx + 1}.</span>
+                    <span>${q.question}</span>
+                  </div>
+                  <div class="options-grid">
+                    ${q.options.map((opt: string, oIdx: number) => `
+                      <div class="option-item">
+                        <span class="option-mark">${String.fromCharCode(65 + oIdx)}.</span>
+                        <span>${opt}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            
+            <footer style="page-break-inside: avoid;">
+              <div>
+                <em>Generated by SIAKAD Sistem - ${new Date().toLocaleDateString('id-ID')}</em>
+              </div>
+              <div class="signature-box">
+                <p>${academicInfo.kota || 'Indonesia'}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                <p>Dosen Pengampu,</p>
+                <div class="sig-space"></div>
+                <p><strong>(${lecturerName})</strong></p>
+                <p>NIDN. ${dosen?.nidn || '.........'}</p>
+              </div>
+            </footer>
+          </div>
+          
+          <script>
+            window.onload = () => {
+              window.print();
+              // window.close(); // Optional: close tab after print dialog
+            };
+          </script>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+  };
+
+  const handlePrintMateriAjar = () => {
+    if (!list || list.length === 0) {
+      showToast('Tidak ada daftar materi ajar untuk dicetak.', 'error');
+      return;
+    }
+
+    if (!academicInfo) {
+      showToast('Data akademik belum dimuat, silakan coba sesaat lagi.', 'info');
+      return;
+    }
+
+    const selectedJadwal = jadwalList.find(j => (j.documentId || String(j.id)) === selectedJadwalId);
+    const courseName = selectedJadwal?.matakuliah?.nama || 'Seluruh Mata Kuliah';
+    const classLabel = selectedJadwal?.kelas || '';
+    const lecturerName = [dosen?.gelarDepan, dosen?.nama, dosen?.gelarBelakang].filter(Boolean).join(' ') || 'Dosen Pengampu';
+
+    const faculty = dosen?.programs?.[0]?.faculty_rel || {};
+    const namaFakultas = faculty.namaFakultas || academicInfo.namaFakultas || 'Fakultas ....................';
+    const logoUrl = getStrapiMediaUrl(academicInfo.logoUrl) || "/Universitas_Saintek_Muhammadiyah.png";
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Daftar Materi Ajar - ${courseName}</title>
+          <style>
+            @media print {
+              @page { margin: 1cm 1.5cm; }
+            }
+            body { 
+              font-family: 'Times New Roman', Times, serif; 
+              color: #000; 
+              padding: 0; 
+              margin: 0;
+              line-height: 1.4; 
+            }
+            .container { max-width: 850px; margin: 0 auto; padding: 10px; }
+            
+            .kop-surat { 
+              border-bottom: 4px double #000; 
+              padding-bottom: 12px; 
+              margin-bottom: 25px; 
+              display: flex; 
+              align-items: center; 
+              gap: 20px;
+            }
+            .logo-img { 
+              width: 90px; 
+              height: 90px; 
+              object-fit: contain;
+              flex-shrink: 0;
+            }
+            .kop-text { text-align: center; flex: 1; pr: 20px; }
+            .kop-text h1 { margin: 0; font-size: 19px; font-weight: bold; text-transform: uppercase; line-height: 1.2; }
+            .kop-text h2 { margin: 2px 0; font-size: 17px; font-weight: bold; text-transform: uppercase; line-height: 1.2; }
+            .kop-text .info { font-size: 10px; margin-top: 5px; font-family: sans-serif; color: #444; }
+            
+            .info-section { 
+              margin: 25px 0; 
+              font-size: 14px;
+              border-bottom: 1px solid #000;
+              padding-bottom: 15px;
+            }
+            .info-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 8px 50px;
+            }
+            .info-item { display: flex; }
+            .info-label { width: 120px; font-weight: bold; flex-shrink: 0; }
+            .info-sep { margin: 0 8px; }
+            
+            .doc-title { 
+              text-align: center; 
+              font-size: 17px; 
+              font-weight: bold; 
+              text-decoration: underline; 
+              margin-bottom: 25px; 
+              text-transform: uppercase; 
+            }
+            
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-top: 20px;
+              font-size: 13px;
+            }
+            th, td {
+              border: 1px solid #000;
+              padding: 8px 10px;
+              text-align: left;
+            }
+            th {
+              background-color: #f5f5f5;
+              text-align: center;
+              font-weight: bold;
+              text-transform: uppercase;
+            }
+            .text-center { text-align: center; }
+            
+            footer {
+              margin-top: 50px;
+              display: flex;
+              justify-content: space-between;
+              font-size: 12px;
+            }
+            .signature-box { text-align: center; width: 250px; }
+            .sig-space { height: 75px; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="kop-surat">
+              <img src="${logoUrl}" alt="Logo" class="logo-img" />
+              <div class="kop-text">
+                <h1>${academicInfo.namaKampus}</h1>
+                <h2>${namaFakultas}</h2>
+                <div class="info">
+                  <p>${academicInfo.alamat}</p>
+                  <p>Telp: ${academicInfo.telepon} | Website: ${academicInfo.website} | Email: ${academicInfo.email}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div class="doc-title">LAPORAN REKAPITULASI MATERI AJAR & TUGAS</div>
+            
+            <div class="info-section">
+              <div class="info-grid">
+                <div class="info-item">
+                  <span class="info-label">Mata Kuliah</span>
+                  <span class="info-sep">:</span>
+                  <span>${courseName}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Tahun / Sem.</span>
+                  <span class="info-sep">:</span>
+                  <span>${tahunAkademik} / ${semester.toUpperCase()}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Kelas</span>
+                  <span class="info-sep">:</span>
+                  <span>${classLabel || '-'}</span>
+                </div>
+                <div class="info-item">
+                  <span class="info-label">Dosen</span>
+                  <span class="info-sep">:</span>
+                  <span>${lecturerName}</span>
+                </div>
+              </div>
+            </div>
+            
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 40px;">No</th>
+                  <th style="width: 70px;">Pert.</th>
+                  <th style="width: 80px;">Jenis</th>
+                  <th>Judul / Topik Materi</th>
+                  <th style="width: 100px;">Tgl Terbit</th>
+                  <th style="width: 80px;">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.sort((a, b) => (a.pertemuanKe || 0) - (b.pertemuanKe || 0)).map((item, idx) => {
+      const releaseDate = item.tanggal ? new Date(item.tanggal) : null;
+      const isPublished = !releaseDate || releaseDate <= new Date();
+      return `
+                    <tr>
+                      <td class="text-center">${idx + 1}</td>
+                      <td class="text-center">${item.pertemuanKe || '-'}</td>
+                      <td class="text-center">${item.jenis.toUpperCase()}</td>
+                      <td>${item.judul}</td>
+                      <td class="text-center">${releaseDate ? releaseDate.toLocaleDateString('id-ID') : '-'}</td>
+                      <td class="text-center">${isPublished ? 'TERBIT' : 'DRAFT'}</td>
+                    </tr>
+                  `;
+    }).join('')}
+              </tbody>
+            </table>
+            
+            <footer style="page-break-inside: avoid;">
+              <div>
+                <em>Sistem Informasi Akademik - Dicetak pada: ${new Date().toLocaleDateString('id-ID')}</em>
+              </div>
+              <div class="signature-box">
+                <p>${academicInfo.kota || 'Indonesia'}, ${new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                <p>Dosen Pengampu,</p>
+                <div class="sig-space"></div>
+                <p><strong>(${lecturerName})</strong></p>
+                <p>NIDN. ${dosen?.nidn || '.........'}</p>
+              </div>
+            </footer>
+          </div>
+          <script>window.onload = () => window.print();</script>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+  };
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const skipMateriLoadRef = useRef(!searchParams.get('jadwalId'));
   const [ratingModalItem, setRatingModalItem] = useState<{ id: number; judul: string } | null>(null);
@@ -128,26 +792,20 @@ export default function DosenMateriAjarPage() {
     });
   }, [token]);
 
-  const dosenIdRef = useRef<number | null>(null);
-  useEffect(() => {
-    dosenIdRef.current = dosen?.id ?? null;
-  }, [dosen?.id]);
 
   const loadJadwal = useCallback(async () => {
     if (!dosen || !token) return;
-    const loadingForId = dosen.id;
     try {
-      const res = await getMateriAjarJadwal(loadingForId, token, tahunAkademik, semester);
-      if (dosenIdRef.current !== loadingForId) return;
+      const res = await getMateriAjarJadwal(dosen.documentId || dosen.id, token, tahunAkademik, semester);
       setJadwalList(res.data || []);
     } catch {
-      if (dosenIdRef.current === loadingForId) setJadwalList([]);
+      setJadwalList([]);
     }
-  }, [dosen, token, tahunAkademik, semester]);
+  }, [dosen?.documentId, dosen?.id, token, tahunAkademik, semester]);
 
   useEffect(() => {
     if (dosen) loadJadwal();
-  }, [dosen, loadJadwal]);
+  }, [dosen?.documentId, dosen?.id, loadJadwal]);
 
   useEffect(() => {
     const id = searchParams.get('jadwalId');
@@ -159,7 +817,7 @@ export default function DosenMateriAjarPage() {
 
   useEffect(() => {
     if (selectedJadwalId && jadwalList.length > 0) {
-      const exists = jadwalList.some((j: any) => String(j.id) === selectedJadwalId);
+      const exists = jadwalList.some((j: any) => (j.documentId || String(j.id)) === selectedJadwalId);
       if (!exists) setSelectedJadwalId('');
     }
   }, [jadwalList, selectedJadwalId]);
@@ -171,49 +829,45 @@ export default function DosenMateriAjarPage() {
       setPagination((p) => ({ ...p, total: 0, pageCount: 0 }));
       return;
     }
-    const loadingForId = dosen.id;
     setLoading(true);
     try {
       const res = await getMateriAjarList(
-        loadingForId,
+        dosen.documentId || dosen.id,
         token,
-        selectedJadwalId ? Number(selectedJadwalId) : undefined,
+        selectedJadwalId || undefined,
         page,
         pageSize,
         tahunAkademik,
         semester
       );
       const data = res.data || [];
-      if (dosenIdRef.current !== loadingForId) return;
       setList(data);
       if (res.pagination) setPagination(res.pagination);
       const materiIds = data.map((m: any) => m.id).filter(Boolean);
       if (materiIds.length > 0) {
         try {
           const statsRes = await getMateriAjarStats(materiIds, token);
-          if (dosenIdRef.current !== loadingForId) return;
           setStatsFromResponse(statsRes.data);
         } catch {
-          if (dosenIdRef.current === loadingForId) setStatsMap({});
+          setStatsMap({});
         }
       } else {
         setStatsMap({});
       }
     } catch (error: any) {
-      if (dosenIdRef.current !== loadingForId) return;
       showToast(error?.message || 'Gagal memuat materi ajar', 'error');
       setList([]);
       setStatsMap({});
     } finally {
-      if (dosenIdRef.current === loadingForId) setLoading(false);
+      setLoading(false);
     }
-  }, [dosen, token, selectedJadwalId, page, pageSize, tahunAkademik, semester, setStatsFromResponse]);
+  }, [dosen?.documentId, dosen?.id, token, selectedJadwalId, page, pageSize, tahunAkademik, semester, setStatsFromResponse]);
 
   useEffect(() => {
     if (!dosen || !token) return;
     if (skipMateriLoadRef.current) return;
     loadMateri();
-  }, [dosen, token, selectedJadwalId, page, loadMateri]);
+  }, [dosen?.documentId, dosen?.id, token, selectedJadwalId, page, loadMateri]);
 
   const autoOpenedMateriRef = useRef<string | null>(null);
 
@@ -240,30 +894,63 @@ export default function DosenMateriAjarPage() {
   const resetForm = () => {
     setForm({ jenis: 'materi', judul: '', deskripsi: '', pertemuanKe: '', tanggal: '', deadline: '', link: '', videoUrl: '', embedCode: '', questions: '', maxAttempts: '', quizDuration: '' });
     setFile(null);
+    setIsExistingFileRemoved(false);
     setEditingItem(null);
   };
 
   const openEditForm = (item: any) => {
-    const jadwalId = item.jadwal?.id ?? item.jadwal;
-    setEditingItem(item);
-    setForm({
-      jenis: item.jenis || 'materi',
-      judul: item.judul || '',
-      deskripsi: item.deskripsi || '',
-      pertemuanKe: item.pertemuanKe != null ? String(item.pertemuanKe) : '',
-      tanggal: item.tanggal ? new Date(new Date(item.tanggal).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '',
-      deadline: item.deadline ? new Date(new Date(item.deadline).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '',
-      link: item.link || '',
-      videoUrl: item.videoUrl || '',
-      embedCode: item.embedCode || '',
-      questions: item.questions ? (typeof item.questions === 'string' ? item.questions : JSON.stringify(item.questions, null, 2)) : '',
-      maxAttempts: item.maxAttempts != null ? String(item.maxAttempts) : '',
-      quizDuration: item.quizDuration != null ? String(item.quizDuration) : '',
-    });
-    setFile(null);
-    if (jadwalId) setSelectedJadwalId(String(jadwalId));
-    setShowForm(true);
-    setDetailModalItem(null);
+    try {
+      const jadwalId = item.jadwal?.documentId || item.jadwal?.id || item.jadwal;
+      setEditingItem(item);
+
+      const formatDateTime = (dateStr: string | null) => {
+        if (!dateStr) return '';
+        try {
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return '';
+          // Konversi ke local time untuk input datetime-local
+          return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        } catch (e) {
+          return '';
+        }
+      };
+
+      setForm({
+        jenis: item.jenis || 'materi',
+        judul: item.judul || '',
+        deskripsi: item.deskripsi || '',
+        pertemuanKe: item.pertemuanKe != null ? String(item.pertemuanKe) : '',
+        tanggal: formatDateTime(item.tanggal),
+        deadline: formatDateTime(item.deadline),
+        link: item.link || '',
+        videoUrl: item.videoUrl || '',
+        embedCode: item.embedCode || '',
+        questions: item.questions ? (typeof item.questions === 'string' ? item.questions : JSON.stringify(item.questions, null, 2)) : '',
+        maxAttempts: item.maxAttempts != null ? String(item.maxAttempts) : '',
+        quizDuration: item.quizDuration != null ? String(item.quizDuration) : '',
+      });
+      setFile(null);
+      setIsExistingFileRemoved(false);
+
+      if (jadwalId) {
+        setSelectedJadwalId(String(jadwalId));
+        skipMateriLoadRef.current = false;
+      }
+      setShowForm(true);
+      setDetailModalItem(null);
+
+      // Scroll ke atas agar form terlihat (karena list di bawah)
+      setTimeout(() => {
+        if (formRef.current) {
+          formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }, 100);
+    } catch (err: any) {
+      console.error('Error in openEditForm:', err);
+      showToast('Gagal memuat data edit. Silakan coba lagi.', 'error');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -313,13 +1000,13 @@ export default function DosenMateriAjarPage() {
           // Additional internal validation for UI form
           for (let i = 0; i < parsedQuestions.length; i++) {
             const q = parsedQuestions[i];
-            if (!q.question || !q.question.trim()) {
+            if (!q.question || !String(q.question).trim()) {
               throw new Error(`Pertanyaan ke-${i + 1} tidak boleh kosong`);
             }
             if (!q.options || q.options.length < 2) {
               throw new Error(`Pertanyaan ke-${i + 1} minimal harus memiliki 2 pilihan`);
             }
-            if (q.options.some((opt: string) => !opt || !opt.trim())) {
+            if (q.options.some((opt: any) => !opt || !String(opt).trim())) {
               throw new Error(`Pilihan jawaban pada pertanyaan ke-${i + 1} tidak boleh ada yang kosong`);
             }
           }
@@ -335,8 +1022,11 @@ export default function DosenMateriAjarPage() {
         if (file) {
           const up = await uploadFile(file, token);
           fileId = up.id;
+        } else if (isExistingFileRemoved) {
+          fileId = null;
         }
-        await updateMateriAjar(dosen.id, editingItem.id, token, {
+
+        await updateMateriAjar(dosen.documentId || dosen.id, editingItem.id, token, {
           jenis: form.jenis,
           judul: form.judul.trim(),
           deskripsi: form.deskripsi.trim() || null,
@@ -361,8 +1051,8 @@ export default function DosenMateriAjarPage() {
           const up = await uploadFile(file, token);
           fileId = up.id;
         }
-        await createMateriAjar(dosen.id, token, {
-          jadwalId: Number(selectedJadwalId),
+        await createMateriAjar(dosen.documentId || dosen.id, token, {
+          jadwalId: selectedJadwalId,
           jenis: form.jenis,
           judul: form.judul.trim(),
           deskripsi: form.deskripsi.trim() || null,
@@ -394,18 +1084,25 @@ export default function DosenMateriAjarPage() {
 
   const renderRatingStars = (item: any) => {
     const stats = statsMap[item.id];
-    if (!stats || stats.ratingCount === 0) return <span className="text-slate-300">—</span>;
-    const filled = Math.min(5, Math.max(0, Math.round(stats.average)));
+    // Jika tidak ada ulasan, tetap tampilkan 5 bintang kosong (filled = 0)
+    const average = stats?.average ?? 0;
+    const count = stats?.ratingCount ?? 0;
+    const filled = Math.min(5, Math.max(0, Math.round(average)));
+
     return (
       <button
         type="button"
         onClick={() => setRatingModalItem({ id: item.id, judul: item.judul })}
-        className="inline-flex items-center gap-0.5 text-amber-500 hover:opacity-80 transition-opacity cursor-pointer"
-        title={`${stats.average} dari ${stats.ratingCount} ulasan — Klik untuk lihat ulasan`}
+        className="inline-flex items-center gap-0.5 text-amber-500 hover:opacity-80 transition-opacity cursor-pointer group/stars"
+        title={count > 0 ? `${average} dari ${count} ulasan — Klik untuk lihat ulasan` : 'Belum ada ulasan — Klik untuk beri ulasan'}
       >
         {[1, 2, 3, 4, 5].map((i) => (
-          <Star key={i} className={`h-4 w-4 ${i <= filled ? 'fill-amber-500' : 'fill-none text-slate-200'}`} />
+          <Star
+            key={i}
+            className={`h-4 w-4 transition-all ${i <= filled ? 'fill-amber-500' : 'fill-none text-slate-200 group-hover/stars:text-slate-300'}`}
+          />
         ))}
+        {count > 0 && <span className="ml-1 text-[10px] font-bold text-slate-400 group-hover/stars:text-teal-600">({count})</span>}
       </button>
     );
   };
@@ -442,7 +1139,7 @@ export default function DosenMateriAjarPage() {
               setPage(1);
               skipMateriLoadRef.current = true;
               if (dosen && token) {
-                getMateriAjarJadwal(dosen.id, token, v, semester).then((res) => setJadwalList(res.data || [])).catch(() => setJadwalList([]));
+                getMateriAjarJadwal(dosen.documentId || dosen.id, token, v, semester).then((res) => setJadwalList(res.data || [])).catch(() => setJadwalList([]));
               }
             }}
             className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
@@ -467,7 +1164,7 @@ export default function DosenMateriAjarPage() {
               setPage(1);
               skipMateriLoadRef.current = true;
               if (dosen && token) {
-                getMateriAjarJadwal(dosen.id, token, tahunAkademik, v).then((res) => setJadwalList(res.data || [])).catch(() => setJadwalList([]));
+                getMateriAjarJadwal(dosen.documentId || dosen.id, token, tahunAkademik, v).then((res) => setJadwalList(res.data || [])).catch(() => setJadwalList([]));
               }
             }}
             className="px-4 py-2.5 rounded-xl bg-slate-50 border-0 text-slate-800 font-medium focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all outline-none"
@@ -490,13 +1187,22 @@ export default function DosenMateriAjarPage() {
           >
             <option value="">Semua kelas</option>
             {jadwalList.map((j: any) => (
-              <option key={j.id} value={j.id}>
+              <option key={j.documentId || j.id} value={j.documentId || j.id}>
                 {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
               </option>
             ))}
           </select>
         </div>
-        <div className="flex items-end">
+        <div className="flex items-end gap-3">
+          <button
+            type="button"
+            onClick={handlePrintMateriAjar}
+            disabled={list.length === 0}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-xl font-semibold ring-1 ring-slate-200 hover:bg-slate-50 transition-all disabled:opacity-50"
+          >
+            <Printer className="h-5 w-5" />
+            Cetak List
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -515,10 +1221,20 @@ export default function DosenMateriAjarPage() {
       </div>
 
       {showForm && (
-        <div className="rounded-3xl bg-white p-7 mb-8 shadow-sm ring-1 ring-slate-200/60 border-t-4 border-teal-500">
-          <h2 className="font-bold text-slate-900 mb-4">
-            {editingItem ? 'Edit' : 'Tambah'} {form.jenis === 'rps' ? 'RPS' : form.jenis === 'tugas' ? 'Tugas' : 'Materi Ajar'}
-          </h2>
+        <div ref={formRef} className="rounded-3xl bg-white p-7 mb-8 shadow-sm ring-1 ring-slate-200/60 border-t-4 border-teal-500 scroll-mt-6">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="font-bold text-slate-900">
+              {editingItem ? 'Edit' : 'Tambah'} {form.jenis === 'rps' ? 'RPS' : form.jenis === 'tugas' ? 'Tugas' : 'Materi Ajar'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => { resetForm(); setShowForm(false); }}
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-slate-500 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all text-sm font-bold"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Kembali
+            </button>
+          </div>
           {!editingItem && !selectedJadwalId && (
             <div className="mb-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
               Pilih <strong>Kelas / Matakuliah</strong> di filter atas terlebih dahulu untuk menambah RPS/Materi/Tugas.
@@ -662,6 +1378,41 @@ export default function DosenMateriAjarPage() {
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                     className="w-full px-4 py-2 rounded-lg border border-slate-300"
                   />
+                  {editingItem?.file && !isExistingFileRemoved && (
+                    <div className="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
+                      <div className="p-2 bg-white rounded-lg shadow-sm">
+                        <FileText className="h-4 w-4 text-teal-600" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">File Terunggah</p>
+                        <p className="text-xs font-bold text-slate-700 truncate">
+                          {editingItem.file.name}
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <a
+                          href={getStrapiMediaUrl(editingItem.file.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[10px] font-black text-teal-600 hover:text-teal-700 uppercase tracking-widest bg-teal-50 px-2 py-1 rounded-md transition-colors"
+                        >
+                          Lihat
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setIsExistingFileRemoved(true)}
+                          className="text-[10px] font-black text-rose-600 hover:text-rose-700 uppercase tracking-widest bg-rose-50 px-2 py-1 rounded-md transition-colors"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {isExistingFileRemoved && (
+                    <p className="mt-2 text-[10px] font-bold text-rose-500 italic flex items-center gap-1">
+                      <Trash2 className="h-3 w-3" /> File lama akan dihapus setelah disimpan
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -702,6 +1453,22 @@ export default function DosenMateriAjarPage() {
                     <Gamepad2 className="h-4 w-4" />
                   </div>
                   <h3 className="text-sm font-bold text-rose-900">Konfigurasi Pertanyaan Kuis</h3>
+                  <div className="ml-auto flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePrintQuiz}
+                      className="px-3 py-1.5 bg-white text-slate-600 rounded-xl text-xs font-black shadow-sm ring-1 ring-slate-200 hover:bg-slate-500 hover:text-white transition-all flex items-center gap-1.5"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Cetak Soal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBulkImport(true)}
+                      className="px-3 py-1.5 bg-white text-rose-600 rounded-xl text-xs font-black shadow-sm ring-1 ring-rose-200 hover:bg-rose-500 hover:text-white transition-all flex items-center gap-1.5"
+                    >
+                      <Upload className="h-3.5 w-3.5" /> Bulk Import
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-6">
@@ -718,6 +1485,18 @@ export default function DosenMateriAjarPage() {
 
                     const updateQuestions = (newQs: any[]) => {
                       setForm((f: any) => ({ ...f, questions: newQs }));
+                    };
+
+                    const handleBulkImport = (newQs: any[]) => {
+                      const currentQs = questions || [];
+                      let lastId = currentQs.length > 0 ? Math.max(...currentQs.map((q: any) => q.id)) : 0;
+
+                      const sanitized = newQs.map((q, idx) => ({
+                        ...q,
+                        id: lastId + idx + 1
+                      }));
+
+                      updateQuestions([...currentQs, ...sanitized]);
                     };
 
                     const addQuestion = () => {
@@ -898,13 +1677,39 @@ export default function DosenMateriAjarPage() {
       )
       }
 
-      {
-        loading && (
-          <div className="flex justify-center py-20">
-            <Loader2 className="h-10 w-10 animate-spin text-teal-600" />
+      {loading && (
+        <div className="space-y-4 animate-pulse">
+          <div className="flex items-center justify-between px-2 mb-2">
+            <div className="h-4 w-32 bg-slate-200 rounded"></div>
           </div>
-        )
-      }
+          <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="p-4 sm:p-6 flex flex-col lg:flex-row gap-5 lg:items-center">
+                <div className="flex items-center gap-4 lg:w-48 shrink-0">
+                  <div className="w-14 h-14 bg-slate-100 rounded-2xl"></div>
+                  <div className="space-y-2">
+                    <div className="h-3 w-12 bg-slate-100 rounded"></div>
+                    <div className="h-4 w-20 bg-slate-100 rounded"></div>
+                  </div>
+                </div>
+                <div className="flex-1 space-y-3">
+                  <div className="h-5 w-3/4 bg-slate-100 rounded"></div>
+                  <div className="h-4 w-1/2 bg-slate-50 rounded"></div>
+                  <div className="flex gap-4">
+                    <div className="h-4 w-20 bg-slate-50 rounded"></div>
+                    <div className="h-4 w-20 bg-slate-50 rounded"></div>
+                  </div>
+                </div>
+                <div className="flex gap-2 lg:ml-auto">
+                  <div className="h-10 w-10 bg-slate-50 rounded-xl"></div>
+                  <div className="h-10 w-10 bg-slate-50 rounded-xl"></div>
+                  <div className="h-10 w-24 bg-slate-50 rounded-xl"></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {
         !loading && list.length === 0 && (
@@ -927,6 +1732,7 @@ export default function DosenMateriAjarPage() {
             </div>
             <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
               {list.map((item: any) => {
+                const itemId = item.documentId || item.id;
                 const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
                 const linkUrl = item.link || fileUrl;
                 const stats = statsMap[item.id];
@@ -1197,6 +2003,38 @@ export default function DosenMateriAjarPage() {
           />
         )
       }
+
+      {/* Bulk Import Modal */}
+      {showBulkImport && (
+        <BulkQuizImportModal
+          onClose={() => setShowBulkImport(false)}
+          onImport={(qs, mode) => {
+            setForm((f: any) => {
+              let currentQs: any[] = [];
+              if (mode === 'append') {
+                if (Array.isArray(f.questions)) {
+                  currentQs = f.questions;
+                } else if (typeof f.questions === 'string' && f.questions.trim() !== '') {
+                  try {
+                    currentQs = JSON.parse(f.questions);
+                  } catch (e) {
+                    currentQs = [];
+                  }
+                }
+              }
+
+              let lastId = 0;
+              if (currentQs.length > 0) {
+                const numericIds = currentQs.map(q => Number(q.id)).filter(id => !isNaN(id));
+                lastId = numericIds.length > 0 ? Math.max(...numericIds) : 0;
+              }
+
+              const sanitized = qs.map((q, idx) => ({ ...q, id: lastId + idx + 1 }));
+              return { ...f, questions: [...currentQs, ...sanitized] };
+            });
+          }}
+        />
+      )}
     </div >
   );
 }

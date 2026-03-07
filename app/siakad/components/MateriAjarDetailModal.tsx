@@ -184,6 +184,12 @@ export default function MateriAjarDetailModal({
                     Batas Waktu: {deadlineFormatted} {isLate && '(Terlewat)'}
                   </span>
                 )}
+                {item.jenis === 'kuis' && item.quizDuration && (
+                  <span className="text-amber-600 flex items-center gap-1 mt-1">
+                    <Clock className="h-3 w-3" />
+                    Waktu Pengerjaan: {item.quizDuration} Menit
+                  </span>
+                )}
               </div>
             </div>
             <button
@@ -237,21 +243,51 @@ export default function MateriAjarDetailModal({
               </div>
 
               {mySubmission ? (
-                <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 text-center">
-                  <div className="relative inline-block mb-3">
-                    <div className="w-16 h-16 rounded-full border-4 border-emerald-500/20 flex items-center justify-center mx-auto bg-white">
-                      <span className="text-xl font-black text-emerald-600">{Math.round(mySubmission.score)}</span>
+                <div className="bg-emerald-50/80 border border-emerald-100 rounded-2xl p-6 text-center relative overflow-hidden group">
+                  {/* Animated Background Blobs */}
+                  <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none opacity-50">
+                    <div className="absolute -top-10 -left-10 w-40 h-40 bg-teal-400/40 rounded-[40%_60%_70%_30%] mix-blend-multiply filter blur-xl animate-[spin_8s_linear_infinite]" />
+                    <div className="absolute top-0 -right-8 w-40 h-40 bg-emerald-400/40 rounded-[60%_40%_30%_70%] mix-blend-multiply filter blur-xl animate-[spin_12s_linear_infinite_reverse]" />
+                    <div className="absolute -bottom-10 left-16 w-48 h-48 bg-cyan-400/40 rounded-[50%_50%_60%_40%] mix-blend-multiply filter blur-xl animate-[spin_10s_linear_infinite]" />
+                  </div>
+
+                  <div className="relative inline-block mb-3 animate-in zoom-in duration-500 z-10">
+                    <div className="w-16 h-16 rounded-full border-4 border-emerald-500/20 flex items-center justify-center mx-auto bg-white shadow-inner">
+                      <span className="text-xl font-black text-emerald-600 drop-shadow-sm">{Math.round(mySubmission.highestScore ?? mySubmission.score)}</span>
                     </div>
                   </div>
-                  <h4 className="text-sm font-bold text-emerald-900">Anda Sudah Mengerjakan</h4>
-                  <p className="text-xs text-emerald-600 mt-1">Skor Tertinggi: {Math.round(mySubmission.score)} • Percobaan #{mySubmission.attemptNumber}</p>
+                  <h4 className="text-sm font-bold text-emerald-900 relative z-10">Anda Sudah Mengerjakan</h4>
+                  <p className="text-xs text-emerald-600 mt-1 relative z-10">Skor Tertinggi: {Math.round(mySubmission.highestScore ?? mySubmission.score)}</p>
 
-                  <button
-                    onClick={onOpenQuiz}
-                    className="mt-4 px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20"
-                  >
-                    Coba Lagi
-                  </button>
+                  {mySubmission.allSubmissions && mySubmission.allSubmissions.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-emerald-200/60 flex flex-col gap-2 relative z-10 w-full max-w-sm mx-auto text-left">
+                      <h5 className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider mb-1">Riwayat Pengerjaan</h5>
+                      <div className="max-h-[140px] overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+                        {mySubmission.allSubmissions.map((sub: any, idx: number) => (
+                          <div
+                            key={idx}
+                            className={`flex items-center justify-between p-3 rounded-xl text-xs transition-all duration-300 hover:scale-[1.02] hover:-translate-y-0.5 hover:shadow-md animate-in slide-in-from-bottom-2 fade-in fill-mode-backwards ${sub.score === mySubmission.highestScore ? 'bg-emerald-100 font-bold border-2 border-emerald-400 text-emerald-900 shadow-sm shadow-emerald-500/20' : 'bg-white border border-emerald-100 text-emerald-800 hover:border-emerald-300'}`}
+                            style={{ animationDelay: `${idx * 100}ms` }}
+                          >
+                            <span className="flex items-center gap-2"><Clock className={`h-3.5 w-3.5 ${sub.score === mySubmission.highestScore ? 'text-emerald-500' : 'opacity-50'}`} /> Percobaan #{sub.attemptNumber}</span>
+                            <span className="tabular-nums flex items-center gap-1.5"><Star className={`h-3 w-3 ${sub.score === mySubmission.highestScore ? 'fill-emerald-500 text-emerald-500' : 'opacity-0'}`} /> Skor: {Math.round(sub.score)}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[10px] text-emerald-800/80 italic font-medium text-center bg-white/40 p-2 rounded-lg border border-emerald-200/50">
+                        * Nilai yang masuk ke rekap dosen adalah skor dari <strong className="text-emerald-900">percobaan terakhir</strong>.
+                      </p>
+                    </div>
+                  )}
+
+                  {(!item.maxAttempts || mySubmission.attemptNumber < item.maxAttempts) && (
+                    <button
+                      onClick={onOpenQuiz}
+                      className="mt-5 px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-600/20"
+                    >
+                      Coba Lagi ({item.maxAttempts ? `Sisa ${item.maxAttempts - mySubmission.attemptNumber} Percobaan` : 'Tak Terbatas'})
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="bg-slate-50 border border-slate-100 rounded-2xl p-6 text-center">
@@ -421,21 +457,31 @@ export default function MateriAjarDetailModal({
             <button
               type="button"
               onClick={onOpenDiskusi}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-medium hover:bg-slate-200"
+              className="relative inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-50 text-slate-600 font-medium hover:bg-slate-100 transition-colors"
             >
-              <MessageCircle className="h-4 w-4" />
+              <MessageCircle className="h-4.5 w-4.5" />
               Diskusi
+              {stats?.commentCount ? (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-teal-500 px-1 text-[10px] font-bold text-white shadow-sm shadow-teal-500/30">
+                  {stats.commentCount > 99 ? '99+' : stats.commentCount}
+                </span>
+              ) : null}
             </button>
           )}
 
-          {onOpenRating && (
+          {variant === 'mahasiswa' && onOpenRating && (
             <button
               type="button"
               onClick={onOpenRating}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 text-amber-700 font-medium hover:bg-amber-100"
+              className="relative inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 text-amber-700 font-medium hover:bg-amber-100 transition-colors"
             >
               <Star className="h-4 w-4" />
               Rating & Ulasan
+              {stats?.ratingCount ? (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white shadow-sm shadow-amber-500/30">
+                  {stats.ratingCount > 99 ? '99+' : stats.ratingCount}
+                </span>
+              ) : null}
             </button>
           )}
 

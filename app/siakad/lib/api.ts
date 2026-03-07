@@ -100,6 +100,10 @@ export async function apiRequest<T>(
       }
 
       const responseText = await res.text();
+      if (!responseText) {
+        return {} as T;
+      }
+
       try {
         const json = JSON.parse(responseText);
         return json as T;
@@ -515,7 +519,7 @@ export async function updateDosenProfile(
 }
 
 export async function getJadwalDosen(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
   tahunAkademik?: string,
   semester?: string,
@@ -530,7 +534,7 @@ export async function getJadwalDosen(
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
-export async function getKRSByDosenWali(dosenId: number, token: string, tahunAkademik?: string, semester?: string, statusKrs?: string) {
+export async function getKRSByDosenWali(dosenId: string | number, token: string, tahunAkademik?: string, semester?: string, statusKrs?: string) {
   let url = `/api/siakad/krs/dosen-wali/${dosenId}`;
   const params = new URLSearchParams();
   if (tahunAkademik) params.set('tahunAkademik', tahunAkademik);
@@ -540,21 +544,21 @@ export async function getKRSByDosenWali(dosenId: number, token: string, tahunAka
   return apiRequest<{ data: any[] }>(url, {}, token);
 }
 
-export async function approveKRS(krsId: number, dosenId: number, token: string, catatan?: string) {
+export async function approveKRS(krsId: string | number, dosenId: string | number, token: string, catatan?: string) {
   return apiRequest<{ data: any; message: string }>(`/api/siakad/krs/${krsId}/approve`, {
     method: 'POST',
     body: JSON.stringify({ dosenId, catatan }),
   }, token);
 }
 
-export async function rejectKRS(krsId: number, dosenId: number, catatan: string, token: string) {
+export async function rejectKRS(krsId: string | number, dosenId: string | number, catatan: string, token: string) {
   return apiRequest<{ data: any; message: string }>(`/api/siakad/krs/${krsId}/reject`, {
     method: 'POST',
     body: JSON.stringify({ dosenId, catatan }),
   }, token);
 }
 
-export async function getMahasiswaWali(dosenId: number, token: string) {
+export async function getMahasiswaWali(dosenId: string | number, token: string) {
   return apiRequest<{ data: any[] }>(`/api/siakad/dosen/${dosenId}/mahasiswa-wali`, {}, token);
 }
 
@@ -567,7 +571,7 @@ export async function lepasMahasiswaWali(dosenId: number, mahasiswaId: number, t
 }
 
 export async function getStatistikDosen(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
   tahunAkademik?: string,
   semester?: string
@@ -590,7 +594,7 @@ export async function getStatistikDosen(
 }
 
 export async function getSuratKeteranganMengajar(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
   tahunAkademik: string,
   semester: string
@@ -683,16 +687,18 @@ export async function getMahasiswaPerMatakuliah(
   return apiRequest<{ data: Array<{ jadwal: any; matakuliah: any; mahasiswa: any[] }> }>(url, {}, token);
 }
 
-export async function getNilaiInputList(dosenId: number, token: string, jadwalId: number) {
+export async function getNilaiInputList(dosenId: string | number, token: string, jadwalId: string | number) {
   return apiRequest<{
     data: {
       jadwal: any;
       rows: Array<{ mahasiswa: any; matakuliah: any; tahunAkademik: string; semester: string; nilai: any }>;
+      deadlineNilai?: string;
+      isLewatDeadline?: boolean;
     };
   }>(`/api/siakad/dosen/${dosenId}/nilai-input?jadwalId=${jadwalId}`, {}, token);
 }
 
-export async function getNilaiHistory(dosenId: number, token: string, jadwalId: number) {
+export async function getNilaiHistory(dosenId: string | number, token: string, jadwalId: string | number) {
   return apiRequest<{
     data: {
       jadwal: any;
@@ -702,11 +708,11 @@ export async function getNilaiHistory(dosenId: number, token: string, jadwalId: 
 }
 
 export async function submitNilai(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
   data: {
-    mahasiswaId: number;
-    matakuliahId: number;
+    mahasiswaId: string | number;
+    matakuliahId: string | number;
     tahunAkademik: string;
     semester: string;
     nilaiTugas?: number;
@@ -721,17 +727,35 @@ export async function submitNilai(
   }, token);
 }
 
-export async function getAbsensiList(dosenId: number, token: string, jadwalId: number, tanggal: string) {
+export async function getAbsensiList(dosenId: string | number, token: string, jadwalId: string | number, tanggal: string) {
   const url = `/api/siakad/dosen/${dosenId}/absensi?jadwalId=${jadwalId}&tanggal=${encodeURIComponent(tanggal)}`;
   return apiRequest<{
     data: { jadwal: any; rows: Array<{ mahasiswa: any; status: string | null }> };
   }>(url, {}, token);
 }
 
+export async function getAbsensiRecap(dosenId: string | number, token: string, jadwalId: string | number) {
+  const url = `/api/siakad/dosen/${dosenId}/absensi/rekap?jadwalId=${jadwalId}`;
+  return apiRequest<{
+    data: {
+      jadwal: any;
+      totalPertemuan: number;
+      rows: Array<{
+        mahasiswa: any;
+        hadir: number;
+        izin: number;
+        alfa: number;
+        total: number;
+        persentaseHadir: number;
+      }>;
+    };
+  }>(url, {}, token);
+}
+
 export async function submitAbsensi(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
-  data: { jadwalId: number; tanggal: string; items: Array<{ mahasiswaId: number; status: string }> }
+  data: { jadwalId: string | number; tanggal: string; items: Array<{ mahasiswaId: string | number; status: string }> }
 ) {
   return apiRequest<{ data: { ok: boolean }; message: string }>(`/api/siakad/dosen/${dosenId}/absensi`, {
     method: 'POST',
@@ -786,9 +810,9 @@ export async function getMateriAjarJadwal(
 }
 
 export async function getMateriAjarList(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
-  jadwalId?: number,
+  jadwalId?: string | number,
   page = 1,
   pageSize = 10,
   tahunAkademik?: string,
@@ -805,10 +829,10 @@ export async function getMateriAjarList(
 }
 
 export async function createMateriAjar(
-  dosenId: number,
+  dosenId: string | number,
   token: string,
   data: {
-    jadwalId: number;
+    jadwalId: string | number;
     jenis: string;
     judul: string;
     deskripsi?: string | null;
@@ -831,8 +855,8 @@ export async function createMateriAjar(
 }
 
 export async function updateMateriAjar(
-  dosenId: number,
-  materiAjarId: number,
+  dosenId: string | number,
+  materiAjarId: string | number,
   token: string,
   data: {
     jenis?: string;
@@ -1127,11 +1151,11 @@ export async function getMyQuizSubmission(mahasiswaId: number, materiAjarId: num
 }
 
 export async function getAbsensiMahasiswa(
-  mahasiswaId: number,
+  mahasiswaId: string | number,
   token: string,
   tahunAkademik?: string,
   semester?: string,
-  jadwalId?: number
+  jadwalId?: string | number
 ) {
   let url = `/api/siakad/mahasiswa/${mahasiswaId}/absensi`;
   const params = new URLSearchParams();
@@ -1142,12 +1166,13 @@ export async function getAbsensiMahasiswa(
   return apiRequest<{
     data: Array<{
       id: number;
+      documentId: string;
       displayName: string;
       matakuliah: any;
       kelas: string;
       tahunAkademik: string;
       semester: string;
-      absensi: Array<{ id: number; tanggal: string; status: string }>;
+      absensi: Array<{ id: number; documentId: string; tanggal: string; status: string }>;
       ringkasan: { total: number; hadir: number; izin: number; alfa: number };
     }>;
     jadwalList: any[];
@@ -1314,7 +1339,7 @@ export async function createArticle(
     slug?: string;
     content: string;
     author: string; // Harus format 'dosen:NIDN'
-    categories?: number[];
+    categories?: string[];
     coverImage?: string;
     publishedAt?: string | null; // null untuk draft
   }
@@ -1332,7 +1357,7 @@ export async function updateArticle(
     title?: string;
     slug?: string;
     content?: string;
-    categories?: number[];
+    categories?: string[];
     coverImage?: string;
     publishedAt?: string | null;
   }

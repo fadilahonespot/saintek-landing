@@ -56,6 +56,8 @@ export const campus = {
     description: "Program studi kekinian dengan kurikulum berbasis industri, biaya kuliah terjangkau dengan berbagai pilihan beasiswa.",
     ctaText: "Daftar Sekarang",
     ctaUrl: "https://saintekmu.ac.id/", // ganti dengan link PMB resmi bila ada
+    ctaSecondaryText: "Lihat Fasilitas",
+    ctaSecondaryUrl: "/#fasilitas",
     period: "Pendaftaran dibuka — kunjungi website resmi untuk info terbaru.",
   },
 

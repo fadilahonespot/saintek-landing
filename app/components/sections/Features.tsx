@@ -26,24 +26,28 @@ interface FeaturesProps {
 
 const Features: React.FC<FeaturesProps> = ({ data, globalData }) => {
     const campus = globalData;
-    const title = data.title || campus?.features?.title || 'Kenapa Pilih Kami?';
-    const subtitle = data.description || campus?.features?.subtitle;
-    const items = data.items || campus?.features?.items || [];
+
+    // Support both flattened and non-flattened Strapi response structures
+    const d = (data as any).attributes || data;
+
+    const title = d.title || campus?.features?.title || 'Kenapa Pilih Kami?';
+    const subtitle = d.description || campus?.features?.subtitle;
+    const items = d.items || campus?.features?.items || [];
 
     if (items.length === 0) return null;
 
     return (
-        <section id="keunggulan" className="py-24 bg-white relative overflow-hidden sm:py-32">
+        <section id="keunggulan" className="py-16 sm:py-32 relative overflow-hidden bg-white">
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-teal-500/5 rounded-full blur-[120px] pointer-events-none" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-teal-500/5 rounded-full blur-[120px] pointer-events-none" aria-hidden />
 
             <div className="container px-4 mx-auto relative z-10 max-w-6xl">
-                <div className="text-center max-w-3xl mx-auto mb-16 sm:mb-20">
-                    <h2 className="text-3xl font-bold text-slate-900 sm:text-4xl md:text-5xl tracking-tight">
+                <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-20">
+                    <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight leading-tight">
                         {title}
                     </h2>
                     {subtitle && (
-                        <p className="mt-6 text-xl text-slate-600 leading-relaxed">
+                        <p className="mt-4 sm:mt-6 text-base sm:text-xl text-slate-600 leading-relaxed">
                             {subtitle}
                         </p>
                     )}

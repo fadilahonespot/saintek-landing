@@ -82,10 +82,23 @@ export default function KRSPage() {
           }
 
           if (transkripRes.data?.nilai) {
-            // Filter mata kuliah yang nilainya rendah (D, E, C-)
-            const failed = (transkripRes.data.nilai as any[]).filter(n =>
-              ['D', 'E', 'C_MINUS'].includes(n.grade)
-            );
+            // Target semester yang sedang dibuka untuk KRS (sudah tersedia di krsConfigRes)
+            const targetTA = krsConfigRes.data?.targetTahunAkademik;
+            const targetSem = krsConfigRes.data?.targetSemester;
+
+            // Filter mata kuliah yang nilainya rendah (D, E, C-) dengan dua syarat ketat:
+            //   1. statusNilai harus 'final' atau 'kosong' (E otomatis saat deadline terlewat)
+            //      → nilai 'proses' (dosen belum selesai input) TIDAK masuk daftar mengulang
+            //   2. Bukan berasal dari semester yang SEDANG aktif untuk KRS
+            //      → mencegah nilai semester ini (yang mungkin belum rampung) ikut masuk
+            const failed = (transkripRes.data.nilai as any[]).filter(n => {
+              const isGradeBuruk = ['D', 'E', 'C_MINUS'].includes(n.grade);
+              const isNilaiFinalAtauKosong = n.statusNilai === 'final' || n.statusNilai === 'kosong';
+              const bukanSemesterTarget =
+                !targetTA || !targetSem ||
+                !(n.tahunAkademik === targetTA && n.semester === targetSem);
+              return isGradeBuruk && isNilaiFinalAtauKosong && bukanSemesterTarget;
+            });
             setFailedCourses(failed);
           }
 

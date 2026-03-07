@@ -1,26 +1,62 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getAbsensiMahasiswa } from '../lib/api';
+import { getMahasiswaByUser, getAbsensiMahasiswa, getTahunAkademikAktif } from '../lib/api';
 import { ClipboardCheck, CheckCircle, AlertCircle, XCircle, BookOpen, Calendar } from 'lucide-react';
 import { showToast } from '../components/Toast';
 
 export default function AbsensiPage() {
   const { token } = useAuth();
-  const [mahasiswaId, setMahasiswaId] = useState<number | null>(null);
-  const [tahunAkademik, setTahunAkademik] = useState('2025/2026');
-  const [semester, setSemester] = useState('ganjil');
+  const [mahasiswaId, setMahasiswaId] = useState<string | null>(null);
+  const [mahasiswaData, setMahasiswaData] = useState<any>(null);
+
+  // Generate daftar tahun akademik otomatis (Berdasarkan tahun masuk s.d. 1 tahun ke depan)
+  const availableYears = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    // Logic: Sep-Dec adalah awal tahun akademik baru (A/B)
+    const activeStart = currentMonth >= 8 ? currentYear : currentYear - 1;
+    const endYear = activeStart + 1; // 1 tahun ke depan
+
+    // Default tahun masuk adalah 4 tahun lalu jika data belum dimuat
+    const startYear = mahasiswaData?.tahunMasuk ? Number(mahasiswaData.tahunMasuk) : activeStart - 4;
+
+    const years = [];
+    for (let sy = endYear; sy >= startYear; sy--) {
+      years.push(`${sy}/${sy + 1}`);
+    }
+    return years;
+  }, [mahasiswaData]);
+
+  const [tahunAkademik, setTahunAkademik] = useState('');
+  const [semester, setSemester] = useState('');
+  const [activeConfig, setActiveConfig] = useState<{ tahunAkademik: string; semester: string } | null>(null);
+
+  // Load active academic config
+  useEffect(() => {
+    if (!token) return;
+    getTahunAkademikAktif(token).then((res) => {
+      if (res.data) {
+        setActiveConfig(res.data);
+        if (!tahunAkademik) setTahunAkademik(res.data.tahunAkademik);
+        if (!semester) setSemester(res.data.semester);
+      }
+    });
+  }, [token]);
+
   const [selectedJadwalId, setSelectedJadwalId] = useState<string>('');
   const [data, setData] = useState<
     Array<{
       id: number;
+      documentId: string;
       displayName: string;
       matakuliah: any;
       kelas: string;
       tahunAkademik: string;
       semester: string;
-      absensi: Array<{ id: number; tanggal: string; status: string }>;
+      absensi: Array<{ id: number; documentId: string; tanggal: string; status: string }>;
       ringkasan: { total: number; hadir: number; izin: number; alfa: number };
     }>
   >([]);
@@ -32,7 +68,10 @@ export default function AbsensiPage() {
       if (!token) return;
       try {
         const mhs = await getMahasiswaByUser(token);
-        if (mhs) setMahasiswaId(mhs.id);
+        if (mhs) {
+          setMahasiswaId(mhs.documentId || mhs.id);
+          setMahasiswaData(mhs);
+        }
       } catch (error: any) {
         showToast(error?.message || 'Gagal memuat data mahasiswa', 'error');
       }
@@ -53,12 +92,12 @@ export default function AbsensiPage() {
         token,
         tahunAkademik,
         semester,
-        selectedJadwalId ? Number(selectedJadwalId) : undefined
+        selectedJadwalId || undefined
       );
       setData(res.data || []);
       setJadwalList(res.jadwalList || []);
       if (!selectedJadwalId && res.jadwalList?.length) {
-        setSelectedJadwalId(String((res.jadwalList[0] as any).id));
+        setSelectedJadwalId((res.jadwalList[0] as any).documentId || String((res.jadwalList[0] as any).id));
       }
     } catch (error: any) {
       showToast(error?.message || 'Gagal memuat absensi', 'error');
@@ -142,9 +181,12 @@ export default function AbsensiPage() {
             }}
             className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
           >
-            <option value="2024/2025">2024/2025</option>
-            <option value="2025/2026">2025/2026</option>
-            <option value="2026/2027">2026/2027</option>
+            {!tahunAkademik && <option value="">Memuat...</option>}
+            {availableYears.map((year: string) => (
+              <option key={year} value={year}>
+                {year} {activeConfig?.tahunAkademik === year ? '(Aktif)' : ''}
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -157,8 +199,10 @@ export default function AbsensiPage() {
             }}
             className="px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-teal-500"
           >
-            <option value="ganjil">Ganjil</option>
-            <option value="genap">Genap</option>
+            {!semester && <option value="">Memuat...</option>}
+            <option value="ganjil">Ganjil {activeConfig?.semester === 'ganjil' ? '(Aktif)' : ''}</option>
+            <option value="genap">Genap {activeConfig?.semester === 'genap' ? '(Aktif)' : ''}</option>
+            <option value="antara">Antara {activeConfig?.semester === 'antara' ? '(Aktif)' : ''}</option>
           </select>
         </div>
         <div>
@@ -170,7 +214,7 @@ export default function AbsensiPage() {
           >
             <option value="">Semua matakuliah</option>
             {jadwalList.map((j: any) => (
-              <option key={j.id} value={j.id}>
+              <option key={j.documentId || j.id} value={j.documentId || j.id}>
                 {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
               </option>
             ))}
@@ -196,7 +240,7 @@ export default function AbsensiPage() {
           {data.map((jadwal) => {
             const { matakuliah, absensi, ringkasan } = jadwal;
             return (
-              <div key={jadwal.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div key={jadwal.documentId || jadwal.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                 <div className="p-4 border-b border-slate-200 bg-slate-50">
                   <div className="flex items-center justify-between flex-wrap gap-4">
                     <div>
@@ -211,22 +255,64 @@ export default function AbsensiPage() {
                         {jadwal.tahunAkademik} — Semester {jadwal.semester === 'ganjil' ? 'Ganjil' : 'Genap'}
                       </p>
                     </div>
-                    <div className="flex items-center gap-4">
-                      <div className="text-center">
-                        <p className="text-2xl font-bold text-green-600">{ringkasan.hadir}</p>
-                        <p className="text-xs text-slate-600">Hadir</p>
+                    <div className="flex items-center gap-6">
+                      {/* Persentase Kehadiran Visual */}
+                      <div className="flex items-center gap-3 pr-6 border-r border-slate-200">
+                        <div className="relative w-16 h-16">
+                          <svg className="w-full h-full transform -rotate-90">
+                            <circle
+                              cx="32"
+                              cy="32"
+                              r="28"
+                              stroke="currentColor"
+                              strokeWidth="6"
+                              fill="transparent"
+                              className="text-slate-200"
+                            />
+                            <circle
+                              cx="32"
+                              cy="32"
+                              r="28"
+                              stroke="currentColor"
+                              strokeWidth="6"
+                              fill="transparent"
+                              strokeDasharray={175.9}
+                              strokeDashoffset={175.9 - (175.9 * Math.min(100, (ringkasan.hadir / Math.max(1, ringkasan.total)) * 100)) / 100}
+                              className={`${(ringkasan.hadir / Math.max(1, ringkasan.total)) * 100 >= 75 ? 'text-teal-500' : 'text-rose-500'}`}
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <span className="text-sm font-black text-slate-800">
+                              {Math.round((ringkasan.hadir / Math.max(1, ringkasan.total)) * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                        <div>
+                          <p className={`text-xs font-black uppercase tracking-wider ${(ringkasan.hadir / Math.max(1, ringkasan.total)) * 100 >= 75 ? 'text-teal-600' : 'text-rose-600'
+                            }`}>
+                            {(ringkasan.hadir / Math.max(1, ringkasan.total)) * 100 >= 75 ? 'Memenuhi' : 'Peringatan'}
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-medium">Syarat UAS min. 75%</p>
+                        </div>
                       </div>
-                      <div className="text-center">
-                        <p className="text-2xl font-bold text-amber-600">{ringkasan.izin}</p>
-                        <p className="text-xs text-slate-600">Izin</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-2xl font-bold text-red-600">{ringkasan.alfa}</p>
-                        <p className="text-xs text-slate-600">Alfa</p>
-                      </div>
-                      <div className="text-center border-l border-slate-300 pl-4">
-                        <p className="text-2xl font-bold text-slate-900">{ringkasan.total}</p>
-                        <p className="text-xs text-slate-600">Total</p>
+
+                      <div className="flex items-center gap-4">
+                        <div className="text-center">
+                          <p className="text-xl font-black text-emerald-600">{ringkasan.hadir}</p>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase">Hadir</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xl font-black text-amber-600">{ringkasan.izin}</p>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase">Izin</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-xl font-black text-rose-600">{ringkasan.alfa}</p>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase">Alfa</p>
+                        </div>
+                        <div className="text-center border-l border-slate-200 pl-4">
+                          <p className="text-xl font-black text-slate-900">{ringkasan.total}</p>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase">Total</p>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -243,7 +329,7 @@ export default function AbsensiPage() {
                       </thead>
                       <tbody>
                         {absensi.map((a, idx) => (
-                          <tr key={a.id} className="border-t border-slate-100 hover:bg-slate-50/50">
+                          <tr key={a.documentId || a.id} className="border-t border-slate-100 hover:bg-slate-50/50">
                             <td className="py-2 px-4 text-slate-500">{idx + 1}</td>
                             <td className="py-2 px-4">
                               {new Date(a.tanggal).toLocaleDateString('id-ID', {

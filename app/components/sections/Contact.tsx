@@ -30,16 +30,16 @@ export default function Contact({ data, globalData }: ContactProps) {
     if (!address && !campus?.contact) return null;
 
     return (
-        <section id="kontak" className="relative py-20 sm:py-28 overflow-hidden">
+        <section id="kontak" className="relative py-16 sm:py-28 overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900" />
             <div className="absolute top-0 left-1/3 w-[500px] h-[500px] bg-teal-500/10 rounded-full blur-[120px]" aria-hidden />
 
             <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
-                <div className="text-center mb-12">
+                <div className="text-center mb-10 sm:mb-12">
                     <span className="inline-block px-4 py-1.5 rounded-full bg-teal-500/20 text-teal-300 text-sm font-semibold mb-4">
                         Kontak
                     </span>
-                    <h2 className="text-3xl font-bold text-white sm:text-4xl">
+                    <h2 className="text-2xl font-bold text-white sm:text-4xl tracking-tight">
                         {title}
                     </h2>
                 </div>

@@ -13,6 +13,9 @@ import Achievements from './Achievements';
 import Video from './Video';
 import FAQ from './FAQ';
 import Contact from './Contact';
+import Testimonials from './Testimonials';
+import Blog from './Blog';
+import Partners from './Partners';
 
 const sectionComponents: Record<string, React.FC<any>> = {
     'sections.hero': Hero,
@@ -30,6 +33,9 @@ const sectionComponents: Record<string, React.FC<any>> = {
     'sections.video': Video,
     'sections.faq': FAQ,
     'sections.contact': Contact,
+    'sections.testimonials': Testimonials,
+    'sections.blog': Blog,
+    'sections.partners': Partners,
 };
 
 
@@ -39,17 +45,30 @@ interface RenderSectionsProps {
 }
 
 export default function RenderSections({ sections, globalData }: RenderSectionsProps) {
-    if (!sections || !Array.isArray(sections)) return null;
+    if (!sections || !Array.isArray(sections)) {
+        console.warn('[RenderSections] No sections provided');
+        return null;
+    }
 
     return (
         <>
             {sections.map((section, index) => {
-                const Component = sectionComponents[section.__component];
-                if (Component) {
-                    return <Component key={`${section.__component}-${index}`} data={section} globalData={globalData} />;
+                const componentName = section.__component;
+
+                if (section.isHidden) {
+                    console.log(`[RenderSections] Skipping at index ${index} (isHidden=true): ${componentName}`);
+                    return null;
                 }
 
-                console.warn(`Unknown section component: ${section.__component}`);
+                const Component = sectionComponents[componentName];
+                if (Component) {
+                    if (process.env.NODE_ENV === 'development') {
+                        console.log(`[RenderSections] Rendering at index ${index}: ${componentName}`, section);
+                    }
+                    return <Component key={`${componentName}-${index}`} data={section} globalData={globalData} />;
+                }
+
+                console.warn(`[RenderSections] UNKNOWN component at index ${index}: ${componentName}`);
                 return null;
             })}
         </>

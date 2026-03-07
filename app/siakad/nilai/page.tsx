@@ -274,44 +274,50 @@ export default function NilaiPage() {
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full">
-                        <thead className="bg-slate-50">
+                        <thead className="bg-slate-50 border-b border-slate-200">
                           <tr>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Kode</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Mata Kuliah</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">SKS</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Nilai Akhir</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Grade</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Bobot</th>
-                            <th className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">Status</th>
+                            <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Kode</th>
+                            <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Mata Kuliah</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">SKS</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Tugas</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">UTS</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">UAS</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Akhir</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Grade</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Bobot</th>
+                            <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-200">
                           {nilaiList.map((nilai, idx) => (
-                            <tr key={nilai.id ?? `kosong-${nilai.matakuliah?.id}-${nilai.tahunAkademik}-${nilai.semester}-${idx}`} className="hover:bg-slate-50">
-                              <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.kode || '-'}</td>
-                              <td className="px-4 py-3">
-                                <p className="font-medium text-slate-900">{nilai.matakuliah?.nama || '-'}</p>
+                            <tr key={nilai.id ?? `kosong-${nilai.matakuliah?.id}-${nilai.tahunAkademik}-${nilai.semester}-${idx}`} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="px-4 py-4 text-slate-600 font-mono text-xs">{nilai.matakuliah?.kode || '-'}</td>
+                              <td className="px-4 py-4">
+                                <p className="font-bold text-slate-800 text-sm">{nilai.matakuliah?.nama || '-'}</p>
                                 {nilai.keterangan && (
-                                  <div className="flex items-start gap-1.5 mt-1 bg-teal-50/50 p-2 rounded-lg border border-teal-100/50">
+                                  <div className="flex items-start gap-1.5 mt-1.5 bg-teal-50/40 p-2 rounded-lg border border-teal-100/50">
                                     <MessageSquareQuote className="h-3.5 w-3.5 text-teal-600 mt-0.5 flex-shrink-0" />
-                                    <p className="text-xs text-teal-700 italic leading-relaxed">
+                                    <p className="text-[11px] text-teal-700 italic leading-relaxed">
                                       &ldquo;{nilai.keterangan}&rdquo;
                                     </p>
                                   </div>
                                 )}
                               </td>
-                              <td className="px-4 py-3 text-slate-700">{nilai.matakuliah?.sks || 0}</td>
-                              <td className="px-4 py-3 text-slate-700">{nilai.nilaiAkhir ?? '-'}</td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-4 text-slate-600 text-center text-sm">{nilai.matakuliah?.sks || 0}</td>
+                              <td className="px-4 py-4 text-slate-600 text-center font-medium text-sm">{nilai.nilaiTugas ?? '-'}</td>
+                              <td className="px-4 py-4 text-slate-600 text-center font-medium text-sm">{nilai.nilaiUts ?? '-'}</td>
+                              <td className="px-4 py-4 text-slate-600 text-center font-medium text-sm">{nilai.nilaiUas ?? '-'}</td>
+                              <td className="px-4 py-4 text-teal-600 text-center font-black text-sm">{nilai.nilaiAkhir ?? '-'}</td>
+                              <td className="px-4 py-4 text-center">
                                 {(nilai.grade || nilai.statusNilai === 'kosong') && (
-                                  <span className={`inline-flex px-2 py-1 rounded text-sm font-medium ${getGradeColor(nilai.grade || 'E')}`}>
+                                  <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-black shadow-sm ring-1 ring-inset ring-black/5 ${getGradeColor(nilai.grade || 'E')}`}>
                                     {formatGrade(nilai.grade || 'E')}
                                   </span>
                                 )}
                               </td>
-                              <td className="px-4 py-3 text-slate-700">{nilai.bobot ?? '-'}</td>
-                              <td className="px-4 py-3">
-                                <span className={`inline-flex px-2 py-1 rounded text-xs font-medium ${nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : nilai.statusNilai === 'kosong' ? 'bg-amber-100 text-amber-700' : 'bg-yellow-100 text-yellow-700'
+                              <td className="px-4 py-4 text-slate-600 text-center font-medium text-sm">{nilai.bobot ?? '-'}</td>
+                              <td className="px-4 py-4 text-center">
+                                <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${nilai.statusNilai === 'final' ? 'bg-green-100 text-green-700' : nilai.statusNilai === 'kosong' ? 'bg-amber-100 text-amber-700' : 'bg-yellow-100 text-yellow-700'
                                   }`}>
                                   {nilai.statusNilai === 'final' ? 'Final' : nilai.statusNilai === 'kosong' ? 'Kosong' : 'Proses'}
                                 </span>

@@ -7,7 +7,7 @@ import { Calendar, Clock, MapPin, Users, BookOpen, ChevronLeft, ChevronRight, Fo
 import Link from 'next/link';
 import { useJadwal } from '../hooks/useJadwal';
 import { SkeletonList } from '../components/SkeletonLoader';
-import { formatTime } from '../utils/format';
+import { formatTime, formatDateTime } from '../utils/format';
 import type { Jadwal } from '../types';
 
 function buildMateriAjarUrl(jadwal: Jadwal): string {
@@ -317,15 +317,16 @@ export default function JadwalPage() {
         </div>
       </div>
 
-      {jadwalList.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center shadow-sm">
-          <Calendar className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-          <p className="text-slate-600">Belum ada jadwal kuliah</p>
-          <p className="text-sm text-slate-500 mt-2">
-            Pastikan KRS Anda sudah disetujui dan memiliki jadwal yang terhubung
-          </p>
+      {jadwalList.length === 0 && (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-sm">
+          <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+          <span>
+            Belum ada jadwal kuliah yang terhubung ke akun Anda. Pastikan KRS Anda sudah disetujui.
+            Kalender tetap ditampilkan sehingga Anda dapat melihat hari libur nasional dan agenda kampus.
+          </span>
         </div>
-      ) : viewMode === 'monthly' ? (
+      )}
+      {viewMode === 'monthly' ? (
         <div className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-4">
@@ -362,6 +363,9 @@ export default function JadwalPage() {
                 const dailyJadwals = getJadwalForDate(date);
 
                 const tooltipPosClass = (idx % 7) > 3 ? 'right-0' : 'left-0';
+                const rowIdx = Math.floor(idx / 7);
+                const totalRows = Math.ceil(monthDates.length / 7);
+                const tooltipVPosClass = rowIdx >= totalRows - 2 ? 'bottom-0' : 'top-0';
 
                 return (
                   <div
@@ -380,7 +384,7 @@ export default function JadwalPage() {
                           <div className="text-[10px] sm:text-xs font-medium text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded truncate cursor-pointer transition-colors hover:bg-rose-200">
                             🎉 {holidayInfo.name}
                           </div>
-                          <div className={`absolute top-0 ${tooltipPosClass} w-max max-w-[200px] z-[60] p-2 bg-rose-50 text-rose-900 text-xs rounded-lg shadow-xl border border-rose-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer pointer-events-none`}>
+                          <div className={`absolute ${tooltipVPosClass} ${tooltipPosClass} w-max max-w-[200px] z-[60] p-2 bg-rose-50 text-rose-900 text-xs rounded-lg shadow-xl border border-rose-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer pointer-events-none`}>
                             <div className="font-bold border-b border-rose-100 pb-1 mb-1">🎉 Libur Nasional</div>
                             <div className="whitespace-normal leading-relaxed">{holidayInfo.name}</div>
                           </div>
@@ -392,12 +396,17 @@ export default function JadwalPage() {
                           <div className="text-[10px] sm:text-xs font-medium text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded truncate cursor-pointer hover:bg-indigo-200 transition-colors">
                             📅 {agenda.title}
                           </div>
-                          <div className={`absolute top-0 ${tooltipPosClass} w-max max-w-[220px] z-[60] p-2 bg-indigo-50 text-indigo-900 text-xs rounded-lg shadow-xl border border-indigo-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer`}>
+                          <div className={`absolute ${tooltipVPosClass} ${tooltipPosClass} w-max max-w-[220px] z-[60] p-2 bg-indigo-50 text-indigo-900 text-xs rounded-lg shadow-xl border border-indigo-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer`}>
                             <div className="font-bold border-b border-indigo-100 pb-1 mb-1 flex items-center gap-1"><CalendarDays className="h-3 w-3 text-indigo-500" /> Agenda</div>
                             <div className="whitespace-normal leading-relaxed font-semibold">{agenda.title}</div>
                             {agenda.dateFrom && (
                               <div className="text-[10px] text-indigo-600 mt-1 flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> {formatTime(agenda.dateFrom)} {agenda.dateTo && `- ${formatTime(agenda.dateTo)}`}
+                                <Clock className="w-3 h-3" /> {formatDateTime(agenda.dateFrom)}
+                              </div>
+                            )}
+                            {agenda.location && (
+                              <div className="text-[10px] text-indigo-600 mt-0.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3" /> {agenda.location}
                               </div>
                             )}
                             <div className="flex flex-wrap gap-1 mt-2 pt-1 border-t border-indigo-200/50">
@@ -423,7 +432,7 @@ export default function JadwalPage() {
                             <div className="text-[10px] sm:text-xs font-medium text-teal-700 bg-teal-100 px-1.5 py-0.5 rounded truncate cursor-pointer hover:bg-teal-200 transition-colors">
                               • {matakuliahNama}
                             </div>
-                            <div className={`absolute top-0 ${tooltipPosClass} w-max max-w-[220px] z-[60] p-2 bg-teal-50 text-teal-900 text-xs rounded-lg shadow-xl border border-teal-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer`}>
+                            <div className={`absolute ${tooltipVPosClass} ${tooltipPosClass} w-max max-w-[220px] z-[60] p-2 bg-teal-50 text-teal-900 text-xs rounded-lg shadow-xl border border-teal-200 opacity-0 invisible group-hover/item:opacity-100 group-hover/item:visible group-active/item:opacity-100 group-active/item:visible transition-all duration-200 cursor-pointer`}>
                               <div className="font-bold border-b border-teal-100 pb-1 mb-1 flex items-center gap-1"><BookOpen className="h-3 w-3 text-teal-500" /> Kelas Reguler</div>
                               <div className="whitespace-normal leading-relaxed font-semibold">{matakuliahNama}</div>
                               <div className="text-[10px] text-teal-600 mt-1 space-y-0.5">
@@ -519,7 +528,7 @@ export default function JadwalPage() {
                               <div className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
                                 <span>
-                                  {formatTime(agenda.dateFrom)} {agenda.dateTo && `- ${formatTime(agenda.dateTo)}`}
+                                  {formatDateTime(agenda.dateFrom)}
                                 </span>
                               </div>
                             )}
@@ -675,7 +684,7 @@ export default function JadwalPage() {
                             <div>
                               <p className="text-xs text-slate-500">Waktu</p>
                               <p className="text-sm font-medium text-slate-900">
-                                {formatTime(agenda.dateFrom)} {agenda.dateTo && `- ${formatTime(agenda.dateTo)}`}
+                                {formatDateTime(agenda.dateFrom)}
                               </p>
                             </div>
                           </div>

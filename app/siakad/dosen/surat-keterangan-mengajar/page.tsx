@@ -85,7 +85,7 @@ export default function SuratKeteranganMengajarPage() {
     setLoading(true);
     setData(null);
     try {
-      const res = await getSuratKeteranganMengajar(dosen.id, token, tahunAkademik, semester);
+      const res = await getSuratKeteranganMengajar(dosen.documentId || dosen.id, token, tahunAkademik, semester);
       setData(res.data);
     } catch (error: any) {
       showToast(error?.message || 'Gagal memuat data', 'error');
