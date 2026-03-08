@@ -159,6 +159,7 @@ export type CampusLandingData = {
   name: string;
   tagline: string;
   shortDesc: string;
+  description?: string;
   websiteUrl: string;
   headerLinks: Array<{ label: string; href: string; children?: Array<{ label: string; href: string }> }>;
   headerCtas: Array<{ label: string; href: string; icon?: string; variant?: "primary" | "outline" }>;

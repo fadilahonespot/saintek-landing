@@ -79,7 +79,9 @@ export function CampusFooter({ campus, pages = [] }: Props) {
               </p>
               <div className="flex gap-3">
                 {campus.contact.social?.map((s: any) => (
-                  <SocialIcon key={s.name} name={s.icon} className="h-5 w-5 hover:text-teal-400 transition-colors" url={s.url} />
+                  <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-teal-400 transition-colors">
+                    <SocialIcon name={s.icon} className="h-5 w-5" />
+                  </a>
                 ))}
               </div>
             </div>

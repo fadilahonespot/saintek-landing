@@ -1339,7 +1339,7 @@ export async function createArticle(
     slug?: string;
     content: string;
     author: string; // Harus format 'dosen:NIDN'
-    categories?: string[];
+    categories?: any[];
     coverImage?: string;
     publishedAt?: string | null; // null untuk draft
   }
@@ -1357,7 +1357,7 @@ export async function updateArticle(
     title?: string;
     slug?: string;
     content?: string;
-    categories?: string[];
+    categories?: any[];
     coverImage?: string;
     publishedAt?: string | null;
   }
