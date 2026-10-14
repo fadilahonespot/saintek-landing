@@ -103,6 +103,7 @@ export interface Jadwal {
   jamSelesai: string;
   ruangan: string;
   kelas: string;
+  sesi?: 'sesi_1' | 'sesi_2' | 'penuh' | '1' | '2';
   kapasitas: number;
   tahunAkademik: string;
   semester: 'ganjil' | 'genap';

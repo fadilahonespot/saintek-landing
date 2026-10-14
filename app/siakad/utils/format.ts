@@ -165,6 +165,25 @@ export function formatSemester(semester: 'ganjil' | 'genap' | string): string {
 }
 
 /**
+ * Format sesi perkuliahan
+ */
+export function formatSesi(sesi?: string | null): string {
+  if (sesi === 'sesi_2' || sesi === '2') return 'Sesi 2';
+  if (sesi === 'penuh') return 'Semester Penuh';
+  return 'Sesi 1';
+}
+
+export function formatSesiBadge(sesi?: string | null): { label: string; color: string } {
+  if (sesi === 'sesi_2' || sesi === '2') {
+    return { label: 'Sesi 2', color: 'bg-purple-100 text-purple-700 border-purple-200' };
+  }
+  if (sesi === 'penuh') {
+    return { label: 'Penuh', color: 'bg-amber-100 text-amber-700 border-amber-200' };
+  }
+  return { label: 'Sesi 1', color: 'bg-sky-100 text-sky-700 border-sky-200' };
+}
+
+/**
  * Dapatkan periode mulai dan akhir semester.
  * DEPRECATED: Gunakan data dari API /api/siakad/config/deadline-nilai
  */

@@ -1031,7 +1031,7 @@ export default function DosenInputNilaiPage() {
               </option>
               {jadwalList.map((j: any) => (
                 <option key={j.documentId} value={j.documentId}>
-                  {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''}
+                  {j.matakuliah?.nama ?? j.displayName} {j.kelas ? `(${j.kelas})` : ''} {j.sesi ? (j.sesi === 'penuh' ? '[Penuh]' : (j.sesi === 'sesi_2' || j.sesi === '2') ? '[Sesi 2]' : '[Sesi 1]') : ''}
                 </option>
               ))}
             </select>

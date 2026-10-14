@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactCompiler: false,
+  turbopack: {
+    root: __dirname,
+  },
   // Agar Next.js pakai root saintek-landing saat ada banyak lockfile (mis. di folder skripsi)
   images: {
     // Perlu agar next/image bisa fetch dari Strapi di localhost (127.0.0.1)

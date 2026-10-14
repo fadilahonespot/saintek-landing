@@ -384,9 +384,18 @@ export default function DosenKRSPage() {
                         </p>
                         {krs.jadwal && typeof krs.jadwal === 'object' && (
                           <div className="mt-2 text-sm bg-slate-50 p-2 rounded border border-slate-100">
-                            <p className="font-medium text-slate-800">
-                              Kelas {(krs.jadwal as any).kelas || '-'}
-                            </p>
+                            <div className="flex items-center gap-2">
+                              <p className="font-medium text-slate-800">
+                                Kelas {(krs.jadwal as any).kelas || '-'}
+                              </p>
+                              {(krs.jadwal as any).sesi && (
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold border ${
+                                  ((krs.jadwal as any).sesi === 'sesi_2' || (krs.jadwal as any).sesi === '2') ? 'bg-purple-100 text-purple-700 border-purple-200' : (krs.jadwal as any).sesi === 'penuh' ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-sky-100 text-sky-700 border-sky-200'
+                                }`}>
+                                  {((krs.jadwal as any).sesi === 'sesi_2' || (krs.jadwal as any).sesi === '2') ? 'Sesi 2' : (krs.jadwal as any).sesi === 'penuh' ? 'Penuh' : 'Sesi 1'}
+                                </span>
+                              )}
+                            </div>
                             <p className="text-slate-600 text-xs mt-0.5">
                               Dosen: {typeof (krs.jadwal as any).dosen === 'object' && (krs.jadwal as any).dosen ? ((krs.jadwal as any).dosen?.nama) : 'TBD'}
                             </p>

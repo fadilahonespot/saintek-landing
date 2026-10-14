@@ -506,7 +506,16 @@ export default function KRSPage() {
                                     />
                                     <div className="flex-1 text-sm">
                                       <div className="flex justify-between items-center mb-1">
-                                        <p className="font-semibold text-slate-800">Kelas {j.kelas || '-'}</p>
+                                        <div className="flex items-center gap-2">
+                                          <p className="font-semibold text-slate-800">Kelas {j.kelas || '-'}</p>
+                                          {j.sesi && (
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                                              (j.sesi === 'sesi_2' || j.sesi === '2') ? 'bg-purple-50 text-purple-700 border-purple-200' : j.sesi === 'penuh' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-sky-50 text-sky-700 border-sky-200'
+                                            }`}>
+                                              {(j.sesi === 'sesi_2' || j.sesi === '2') ? 'Sesi 2' : j.sesi === 'penuh' ? 'Penuh' : 'Sesi 1'}
+                                            </span>
+                                          )}
+                                        </div>
                                         <span className={`text-xs px-2 py-0.5 rounded-full ${isPenuh ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                                           {isPenuh ? 'Penuh' : `Sisa ${Math.max(0, (j.kapasitas || 40) - (j.terisi || 0))} kursi`}
                                         </span>
@@ -598,10 +607,17 @@ export default function KRSPage() {
                             : ''}
                         </p>
                         {krs.jadwal && typeof krs.jadwal === 'object' && (
-                          <div className="mt-1 pt-1 border-t border-slate-100">
+                          <div className="mt-1 pt-1 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800">
                               Kelas: {(krs.jadwal as any).kelas || '-'}
                             </span>
+                            {(krs.jadwal as any).sesi && (
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${
+                                ((krs.jadwal as any).sesi === 'sesi_2' || (krs.jadwal as any).sesi === '2') ? 'bg-purple-50 text-purple-700 border-purple-200' : (krs.jadwal as any).sesi === 'penuh' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-sky-50 text-sky-700 border-sky-200'
+                              }`}>
+                                {((krs.jadwal as any).sesi === 'sesi_2' || (krs.jadwal as any).sesi === '2') ? 'Sesi 2' : (krs.jadwal as any).sesi === 'penuh' ? 'Penuh' : 'Sesi 1'}
+                              </span>
+                            )}
                           </div>
                         )}
                       </td>

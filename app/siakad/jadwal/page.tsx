@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getMahasiswaByUser, getTahunAkademikAktif, getDeadlineNilaiConfig, getDaftarHariLibur, getAgenda } from '../lib/api';
+import { getMahasiswaByUser, getTahunAkademikAktif, getDeadlineNilaiConfig, getDaftarHariLibur, getAgenda, type HolidayItem } from '../lib/api';
 import { Calendar, Clock, MapPin, Users, BookOpen, ChevronLeft, ChevronRight, Folder, CalendarPlus, PartyPopper, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import { useJadwal } from '../hooks/useJadwal';
@@ -80,6 +80,7 @@ export default function JadwalPage() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [holidays, setHolidays] = useState<{ date: string, name: string }[]>([]);
   const [agendaEvents, setAgendaEvents] = useState<any[]>([]);
+  const [filterSesi, setFilterSesi] = useState<'all' | '1' | '2'>('all');
 
   const {
     jadwalList,
@@ -115,10 +116,6 @@ export default function JadwalPage() {
           });
         }
 
-        getDaftarHariLibur(new Date().getFullYear()).then((res) => {
-          if (res) setHolidays(res);
-        });
-
         getAgenda(token, 100).then((res) => {
           if (res?.data) setAgendaEvents(res.data);
         });
@@ -128,6 +125,40 @@ export default function JadwalPage() {
     }
     loadMahasiswa();
   }, [token, setJadwalMahasiswaId]);
+
+  // Load hari libur secara dinamis mengikuti navigasi kalender (termasuk transisi pergantian tahun seperti Des 2026 -> Jan 2027)
+  const currentCalendarYear = selectedDate.getFullYear();
+  const currentCalendarMonth = selectedDate.getMonth(); // 0 = Jan, 11 = Des
+
+  useEffect(() => {
+    let cancelled = false;
+    const yearsToLoad = new Set<number>([currentCalendarYear]);
+
+    // Jika sedang di bulan Desember (11), prefetch juga Januari tahun berikutnya
+    if (currentCalendarMonth === 11) {
+      yearsToLoad.add(currentCalendarYear + 1);
+    }
+    // Jika sedang di bulan Januari (0), ambil juga sisa Desember tahun sebelumnya
+    if (currentCalendarMonth === 0) {
+      yearsToLoad.add(currentCalendarYear - 1);
+    }
+
+    Promise.all(Array.from(yearsToLoad).map((yr) => getDaftarHariLibur(yr))).then((results) => {
+      if (cancelled) return;
+      setHolidays((prev) => {
+        const map = new Map<string, HolidayItem>();
+        prev.forEach((h) => map.set(h.date, h));
+        results.flat().forEach((h) => {
+          if (h && h.date) map.set(h.date, h);
+        });
+        return Array.from(map.values());
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCalendarYear, currentCalendarMonth]);
 
   const hariIndonesia = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
   const hariLabels: Record<string, string> = {
@@ -139,11 +170,20 @@ export default function JadwalPage() {
     sabtu: 'Sabtu',
   };
 
-  // Create jadwalByHari object (jadwal sudah difilter oleh API sesuai tahun berjalan)
+  // Create jadwalByHari object (jadwal sudah difilter oleh API sesuai tahun berjalan dan sesi)
   const jadwalByHari = useMemo(() => {
     const grouped: Record<string, Jadwal[]> = {};
     hariIndonesia.forEach((hari) => {
-      grouped[hari] = jadwalList.filter((j) => j.hari === hari && j.statusJadwal === 'aktif');
+      grouped[hari] = jadwalList.filter((j) => {
+        if (j.hari !== hari || j.statusJadwal !== 'aktif') return false;
+        if (filterSesi === 'all') return true;
+        const isSesi2 = j.sesi === 'sesi_2' || j.sesi === '2';
+        const isPenuh = j.sesi === 'penuh';
+        if (isPenuh) return true;
+        if (filterSesi === '1') return !isSesi2;
+        if (filterSesi === '2') return isSesi2;
+        return true;
+      });
       grouped[hari].sort((a, b) => {
         const timeA = a.jamMulai || '00:00';
         const timeB = b.jamMulai || '00:00';
@@ -151,7 +191,7 @@ export default function JadwalPage() {
       });
     });
     return grouped;
-  }, [jadwalList]);
+  }, [jadwalList, filterSesi]);
 
   // Get jadwal for selected date (daily view)
   const getJadwalForDate = (date: Date) => {
@@ -286,34 +326,70 @@ export default function JadwalPage() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-300 p-1">
-          <button
-            onClick={() => setViewMode('monthly')}
-            className={`px-4 py-2 rounded text-sm font-medium transition-colors ${viewMode === 'monthly'
-              ? 'bg-teal-500 text-white'
-              : 'text-slate-700 hover:bg-slate-50'
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Filter Sesi Perkuliahan */}
+          <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+            <button
+              onClick={() => setFilterSesi('all')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === 'all'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
-          >
-            Bulanan
-          </button>
-          <button
-            onClick={() => setViewMode('weekly')}
-            className={`px-4 py-2 rounded text-sm font-medium transition-colors ${viewMode === 'weekly'
-              ? 'bg-teal-500 text-white'
-              : 'text-slate-700 hover:bg-slate-50'
+            >
+              Semua Sesi
+            </button>
+            <button
+              onClick={() => setFilterSesi('1')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === '1'
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
-          >
-            Mingguan
-          </button>
-          <button
-            onClick={() => setViewMode('daily')}
-            className={`px-4 py-2 rounded text-sm font-medium transition-colors ${viewMode === 'daily'
-              ? 'bg-teal-500 text-white'
-              : 'text-slate-700 hover:bg-slate-50'
+            >
+              Sesi 1
+            </button>
+            <button
+              onClick={() => setFilterSesi('2')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === '2'
+                  ? 'bg-purple-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
-          >
-            Harian
-          </button>
+            >
+              Sesi 2
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 bg-white rounded-lg border border-slate-300 p-1">
+            <button
+              onClick={() => setViewMode('monthly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'monthly'
+                ? 'bg-teal-500 text-white'
+                : 'text-slate-700 hover:bg-slate-50'
+                }`}
+            >
+              Bulanan
+            </button>
+            <button
+              onClick={() => setViewMode('weekly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'weekly'
+                ? 'bg-teal-500 text-white'
+                : 'text-slate-700 hover:bg-slate-50'
+                }`}
+            >
+              Mingguan
+            </button>
+            <button
+              onClick={() => setViewMode('daily')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'daily'
+                ? 'bg-teal-500 text-white'
+                : 'text-slate-700 hover:bg-slate-50'
+                }`}
+            >
+              Harian
+            </button>
+          </div>
         </div>
       </div>
 
@@ -568,9 +644,18 @@ export default function JadwalPage() {
                             key={jadwal.id}
                             className="p-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 transition-colors"
                           >
-                            <p className="font-medium text-slate-900 text-sm mb-1">
-                              {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.nama ? jadwal.matakuliah.nama : '-'}
-                            </p>
+                            <div className="flex items-center justify-between gap-1 mb-1">
+                              <p className="font-semibold text-slate-900 text-sm truncate">
+                                {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.nama ? jadwal.matakuliah.nama : '-'}
+                              </p>
+                              {jadwal.sesi && (
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold shrink-0 border ${
+                                  (jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'bg-purple-100 text-purple-700 border-purple-200' : jadwal.sesi === 'penuh' ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-sky-100 text-sky-700 border-sky-200'
+                                }`}>
+                                  {(jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'S2' : jadwal.sesi === 'penuh' ? 'Penuh' : 'S1'}
+                                </span>
+                              )}
+                            </div>
                             <div className="space-y-1 text-xs text-slate-600 mb-2">
                               <div className="flex items-center gap-1">
                                 <Clock className="h-3 w-3" />
@@ -729,9 +814,18 @@ export default function JadwalPage() {
                               <BookOpen className="h-6 w-6 text-white" />
                             </div>
                             <div>
-                              <h3 className="text-lg font-semibold text-slate-900">
-                                {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.nama ? jadwal.matakuliah.nama : '-'}
-                              </h3>
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-lg font-semibold text-slate-900">
+                                  {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.nama ? jadwal.matakuliah.nama : '-'}
+                                </h3>
+                                {jadwal.sesi && (
+                                  <span className={`text-xs px-2 py-0.5 rounded-full font-semibold border ${
+                                    (jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'bg-purple-50 text-purple-700 border-purple-200' : jadwal.sesi === 'penuh' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-sky-50 text-sky-700 border-sky-200'
+                                  }`}>
+                                    {(jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'Sesi 2' : jadwal.sesi === 'penuh' ? 'Penuh' : 'Sesi 1'}
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-sm text-slate-600">
                                 {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.kode ? jadwal.matakuliah.kode : '-'} • {typeof jadwal.matakuliah === 'object' && jadwal.matakuliah?.sks ? jadwal.matakuliah.sks : 0} SKS
                               </p>

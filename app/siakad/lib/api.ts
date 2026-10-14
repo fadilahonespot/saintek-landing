@@ -1491,34 +1491,177 @@ export async function getQuizSubmissions(
 
 // ==========================================
 // INTEGRASI API HARI LIBUR NASIONAL
-// Gunakan layanan pihak ketiga (libur.deno.dev)
+// Menggunakan layanan use.apiindonesia.id
 // ==========================================
 
-export async function cekHariLiburHariIni() {
+const API_LIBUR_KEY =
+  process.env.NEXT_PUBLIC_APIINDONESIA_KEY ||
+  'aip_live_eO2aMtgyYKrwYOScAzlmaqks5rRKXy0E';
+
+export interface HolidayItem {
+  id?: string;
+  date: string; // Format: YYYY-MM-DD
+  name: string;
+  type?: string;
+  is_joint_leave?: number;
+  description?: string | null;
+  source?: string;
+  year?: number;
+  is_active?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+// In-memory cache untuk daftar hari libur per tahun (TTL 3 hari)
+const CACHE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const holidayCache = new Map<number, { data: HolidayItem[]; expiresAt: number }>();
+const STORAGE_CACHE_KEY = 'siakad_libur_cache_v1';
+
+interface PersistentStorageEntry {
+  year: number;
+  timestamp: number;
+  data: HolidayItem[];
+}
+
+function getLocalStoredHolidays(year: number): HolidayItem[] | null {
+  if (typeof window === 'undefined') return null;
   try {
-    const res = await fetch('https://libur.deno.dev/api/today');
-    if (!res.ok) return { is_holiday: false, holiday_list: [] };
-    return await res.json() as { date: string, is_holiday: boolean, holiday_list: string[] };
-  } catch (error) {
-    console.error('API Hari Libur gagal:', error);
-    return { is_holiday: false, holiday_list: [] };
+    const raw = window.localStorage.getItem(STORAGE_CACHE_KEY);
+    if (!raw) return null;
+    const allCache: Record<string, PersistentStorageEntry> = JSON.parse(raw);
+    const entry = allCache[String(year)];
+    if (!entry) return null;
+    // Validasi: harus untuk tahun yang diminta, belum lewat 3 hari, dan ada datanya
+    if (
+      entry.year === year &&
+      typeof entry.timestamp === 'number' &&
+      Date.now() - entry.timestamp < CACHE_TTL_MS &&
+      Array.isArray(entry.data) &&
+      entry.data.length > 0
+    ) {
+      return entry.data;
+    }
+  } catch {
+    // Abaikan jika localStorage tidak aktif atau corrupt
+  }
+  return null;
+}
+
+function saveLocalStoredHolidays(year: number, data: HolidayItem[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    let allCache: Record<string, PersistentStorageEntry> = {};
+    const raw = window.localStorage.getItem(STORAGE_CACHE_KEY);
+    if (raw) {
+      try {
+        allCache = JSON.parse(raw);
+      } catch {
+        allCache = {};
+      }
+    }
+    allCache[String(year)] = {
+      year,
+      timestamp: Date.now(),
+      data,
+    };
+    window.localStorage.setItem(STORAGE_CACHE_KEY, JSON.stringify(allCache));
+  } catch {
+    // Abaikan jika quota localStorage penuh
   }
 }
 
-export async function getDaftarHariLibur(tahun?: number, bulan?: number) {
+export async function getDaftarHariLibur(tahun?: number, bulan?: number): Promise<HolidayItem[]> {
+  const targetYear = tahun || new Date().getFullYear();
+
   try {
-    const params = new URLSearchParams();
-    if (tahun) params.append('year', tahun.toString());
-    if (bulan) params.append('month', bulan.toString());
+    let holidays: HolidayItem[] = [];
 
-    const url = `https://libur.deno.dev/api${params.toString() ? '?' + params.toString() : ''}`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
+    // 1. Cek In-Memory Cache (RAM)
+    const cachedMemory = holidayCache.get(targetYear);
+    if (cachedMemory && Date.now() < cachedMemory.expiresAt) {
+      holidays = cachedMemory.data;
+    }
 
-    // Asumsi balasan berupa array object { date, name }
-    return await res.json() as { date: string, name: string }[];
+    // 2. Jika di RAM tidak ada, cek localStorage browser (persisten saat refresh / browser restart)
+    if (holidays.length === 0) {
+      const cachedStorage = getLocalStoredHolidays(targetYear);
+      if (cachedStorage) {
+        holidays = cachedStorage;
+        holidayCache.set(targetYear, { data: holidays, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
+    }
+
+    // 3. Jika belum ada (misalnya tahun baru berubah dari 2026 ke 2027) atau sudah kadaluarsa > 3 hari:
+    // Lakukan fetch ulang!
+    if (holidays.length === 0) {
+      let res: Response | null = null;
+      try {
+        res = await fetch(`/api/libur?tahun=${targetYear}`);
+      } catch {
+        res = null;
+      }
+
+      // Fallback direct upstream jika rute lokal tidak tersedia
+      if (!res || !res.ok) {
+        res = await fetch(`https://use.apiindonesia.id/api/v1/libur?tahun=${targetYear}`, {
+          headers: {
+            'x-api-key': API_LIBUR_KEY,
+          },
+        });
+      }
+
+      if (res && res.ok) {
+        const json = await res.json();
+        if (json && Array.isArray(json.data)) {
+          holidays = json.data;
+          // Simpan ke in-memory cache dan localStorage
+          holidayCache.set(targetYear, { data: holidays, expiresAt: Date.now() + CACHE_TTL_MS });
+          saveLocalStoredHolidays(targetYear, holidays);
+        }
+      }
+    }
+
+    if (bulan) {
+      const monthStr = String(bulan).padStart(2, '0');
+      return holidays.filter((item) => {
+        const parts = item.date?.split('-');
+        return parts && parts[1] === monthStr;
+      });
+    }
+
+    return holidays;
   } catch (error) {
     console.error('API Daftar Hari Libur gagal:', error);
     return [];
+  }
+}
+
+export async function cekHariLiburHariIni(): Promise<{ date: string; is_holiday: boolean; holiday_list: string[] }> {
+  try {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    const todayStr = `${year}-${month}-${day}`;
+
+    const holidays = await getDaftarHariLibur(year);
+    const todayHolidays = holidays.filter((h) => h.date === todayStr);
+
+    if (todayHolidays.length > 0) {
+      return {
+        date: todayStr,
+        is_holiday: true,
+        holiday_list: todayHolidays.map((h) => h.name),
+      };
+    }
+
+    return {
+      date: todayStr,
+      is_holiday: false,
+      holiday_list: [],
+    };
+  } catch (error) {
+    console.error('API Hari Libur gagal:', error);
+    return { date: '', is_holiday: false, holiday_list: [] };
   }
 }

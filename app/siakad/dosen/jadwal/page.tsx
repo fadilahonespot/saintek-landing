@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getDosenByNidn, getJadwalDosen, getTahunAkademikAktif, getDeadlineNilaiConfig, getDaftarHariLibur, getAgenda } from '../../lib/api';
+import { getDosenByNidn, getJadwalDosen, getTahunAkademikAktif, getDeadlineNilaiConfig, getDaftarHariLibur, getAgenda, type HolidayItem } from '../../lib/api';
 import { Calendar, Clock, MapPin, BookOpen, ChevronLeft, ChevronRight, ClipboardList, FileText, FolderOpen, CalendarPlus, PartyPopper, CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 import { showToast } from '../../components/Toast';
@@ -105,9 +105,18 @@ function JadwalCard({
 }) {
   return (
     <div className="p-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 transition-colors group">
-      <p className="font-medium text-slate-900 text-sm mb-1">
-        {jadwal.matakuliah?.nama || '-'}
-      </p>
+      <div className="flex items-center justify-between gap-1 mb-1">
+        <p className="font-semibold text-slate-900 text-sm truncate">
+          {jadwal.matakuliah?.nama || '-'}
+        </p>
+        {jadwal.sesi && (
+          <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold shrink-0 border ${
+            (jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'bg-purple-100 text-purple-700 border-purple-200' : jadwal.sesi === 'penuh' ? 'bg-amber-100 text-amber-700 border-amber-200' : 'bg-sky-100 text-sky-700 border-sky-200'
+          }`}>
+            {(jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'S2' : jadwal.sesi === 'penuh' ? 'Penuh' : 'S1'}
+          </span>
+        )}
+      </div>
       <div className="space-y-1 text-xs text-slate-600 mb-2">
         <div className="flex items-center gap-1">
           <Clock className="h-3 w-3" />
@@ -194,6 +203,13 @@ function JadwalCardDetail({
         {jadwal.kelas && (
           <span className="text-sm text-slate-600">Kelas {jadwal.kelas}</span>
         )}
+        {jadwal.sesi && (
+          <span className={`text-xs px-2 py-0.5 rounded font-semibold border ${
+            (jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'bg-purple-50 text-purple-700 border-purple-200' : jadwal.sesi === 'penuh' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-sky-50 text-sky-700 border-sky-200'
+          }`}>
+            {(jadwal.sesi === 'sesi_2' || jadwal.sesi === '2') ? 'Sesi 2' : jadwal.sesi === 'penuh' ? 'Penuh' : 'Sesi 1'}
+          </span>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <Link
@@ -239,6 +255,7 @@ export default function DosenJadwalPage() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'monthly' | 'weekly' | 'daily'>('monthly');
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [filterSesi, setFilterSesi] = useState<'all' | '1' | '2'>('all');
   const [tahunAkademik, setTahunAkademik] = useState<string>('');
   const [semester, setSemester] = useState<string>('');
   const [semesterInfo, setSemesterInfo] = useState<{ periodeMulai: string, periodeAkhir: string } | null>(null);
@@ -283,10 +300,6 @@ export default function DosenJadwalPage() {
           });
         }
 
-        getDaftarHariLibur(new Date().getFullYear()).then((res) => {
-          if (res) setHolidays(res);
-        });
-
         getAgenda(token, 100).then((res) => {
           if (res?.data) setAgendaEvents(res.data);
         });
@@ -310,6 +323,40 @@ export default function DosenJadwalPage() {
     return () => { cancelled = true; };
   }, [token, user?.username]);
 
+  // Load hari libur secara dinamis mengikuti navigasi kalender (termasuk transisi pergantian tahun seperti Des 2026 -> Jan 2027)
+  const currentCalendarYear = selectedDate.getFullYear();
+  const currentCalendarMonth = selectedDate.getMonth(); // 0 = Jan, 11 = Des
+
+  useEffect(() => {
+    let cancelled = false;
+    const yearsToLoad = new Set<number>([currentCalendarYear]);
+
+    // Jika sedang di bulan Desember (11), prefetch juga Januari tahun berikutnya
+    if (currentCalendarMonth === 11) {
+      yearsToLoad.add(currentCalendarYear + 1);
+    }
+    // Jika sedang di bulan Januari (0), ambil juga sisa Desember tahun sebelumnya
+    if (currentCalendarMonth === 0) {
+      yearsToLoad.add(currentCalendarYear - 1);
+    }
+
+    Promise.all(Array.from(yearsToLoad).map((yr) => getDaftarHariLibur(yr))).then((results) => {
+      if (cancelled) return;
+      setHolidays((prev) => {
+        const map = new Map<string, HolidayItem>();
+        prev.forEach((h) => map.set(h.date, h));
+        results.flat().forEach((h) => {
+          if (h && h.date) map.set(h.date, h);
+        });
+        return Array.from(map.values());
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCalendarYear, currentCalendarMonth]);
+
   const hariIndonesia = ['senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
   const hariLabels: Record<string, string> = {
     senin: 'Senin', selasa: 'Selasa', rabu: 'Rabu', kamis: 'Kamis', jumat: 'Jumat', sabtu: 'Sabtu',
@@ -318,11 +365,20 @@ export default function DosenJadwalPage() {
   const jadwalByHari = useMemo(() => {
     const grouped: Record<string, any[]> = {};
     hariIndonesia.forEach((hari) => {
-      grouped[hari] = jadwalList.filter((j) => j.hari === hari);
+      grouped[hari] = jadwalList.filter((j) => {
+        if (j.hari !== hari) return false;
+        if (filterSesi === 'all') return true;
+        const isSesi2 = j.sesi === 'sesi_2' || j.sesi === '2';
+        const isPenuh = j.sesi === 'penuh';
+        if (isPenuh) return true;
+        if (filterSesi === '1') return !isSesi2;
+        if (filterSesi === '2') return isSesi2;
+        return true;
+      });
       grouped[hari].sort((a, b) => (a.jamMulai || '').localeCompare(b.jamMulai || ''));
     });
     return grouped;
-  }, [jadwalList]);
+  }, [jadwalList, filterSesi]);
 
   const getJadwalForDate = (date: Date) => {
     const dayIndex = date.getDay();
@@ -452,28 +508,67 @@ export default function DosenJadwalPage() {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 bg-white rounded-lg border border-slate-300 p-1">
-          <button
-            type="button"
-            onClick={() => setViewMode('monthly')}
-            className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'monthly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-          >
-            Bulanan
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('weekly')}
-            className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'weekly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-          >
-            Mingguan
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('daily')}
-            className={`px-4 py-2 rounded text-sm font-medium ${viewMode === 'daily' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
-          >
-            Harian
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Filter Sesi Perkuliahan */}
+          <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setFilterSesi('all')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === 'all'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Semua Sesi
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterSesi('1')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === '1'
+                  ? 'bg-sky-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Sesi 1
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterSesi('2')}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                filterSesi === '2'
+                  ? 'bg-purple-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Sesi 2
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 bg-white rounded-lg border border-slate-300 p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('monthly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'monthly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              Bulanan
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('weekly')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'weekly' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              Mingguan
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('daily')}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${viewMode === 'daily' ? 'bg-teal-500 text-white' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              Harian
+            </button>
+          </div>
         </div>
       </div>
 
