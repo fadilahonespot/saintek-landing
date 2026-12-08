@@ -3,6 +3,7 @@
 import { X, Download, Maximize2, Minimize2, FileText, Image as ImageIcon, Video, Link as LinkIcon, ExternalLink, AlertCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { showToast } from './Toast';
+import { downloadFile } from '../utils/download';
 
 const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337';
 
@@ -193,13 +194,7 @@ export default function FilePreviewModal({
   const handleDownload = () => {
     if (displayUrl) {
       showToast('Memulai unduh...', 'info');
-      const link = document.createElement('a');
-      link.href = displayUrl;
-      link.download = file?.name || 'download';
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadFile(displayUrl, file?.name);
     }
   };
 

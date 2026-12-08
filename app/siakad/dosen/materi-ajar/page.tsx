@@ -11,6 +11,7 @@ import MateriAjarRatingModal from '../../components/MateriAjarRatingModal';
 import MateriAjarCommentsModal from '../../components/MateriAjarCommentsModal';
 import MateriAjarDetailModal from '../../components/MateriAjarDetailModal';
 import TugasSubmissionsModal from '../../components/TugasSubmissionsModal';
+import { downloadFile } from '../../utils/download';
 import QuizSubmissionsModal from '../../components/QuizSubmissionsModal';
 
 const STRAPI_URL = process.env.NEXT_PUBLIC_STRAPI_URL || 'http://localhost:1337';
@@ -1733,7 +1734,7 @@ export default function DosenMateriAjarPage() {
             <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
               {list.map((item: any) => {
                 const itemId = item.documentId || item.id;
-                const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
+                const fileUrl = item.file?.url ? getStrapiMediaUrl(item.file.url) : null;
                 const linkUrl = item.link || fileUrl;
                 const stats = statsMap[item.id];
                 const commentCount = stats?.commentCount ?? 0;
@@ -1884,6 +1885,12 @@ export default function DosenMateriAjarPage() {
                             href={linkUrl}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={(e) => {
+                              if (item.file) {
+                                e.preventDefault();
+                                downloadFile(linkUrl, item.file.name);
+                              }
+                            }}
                             className="p-2.5 rounded-xl bg-teal-50 text-teal-600 hover:bg-teal-600 hover:text-white transition-all shadow-sm"
                             title={item.file ? 'Unduh File' : 'Buka Link'}
                           >
@@ -1975,7 +1982,7 @@ export default function DosenMateriAjarPage() {
         stats={detailModalItem ? statsMap[detailModalItem.id] : undefined}
         onOpenDiskusi={detailModalItem ? () => { setCommentsModalItem({ id: detailModalItem.id, judul: detailModalItem.judul }); setDetailModalItem(null); } : undefined}
         onOpenRating={detailModalItem ? () => { setRatingModalItem({ id: detailModalItem.id, judul: detailModalItem.judul }); setDetailModalItem(null); } : undefined}
-        onDownload={detailModalItem ? (url) => { window.open(url, '_blank'); } : undefined}
+        onDownload={detailModalItem ? () => { } : undefined}
         onEdit={detailModalItem ? () => { openEditForm(detailModalItem); setDetailModalItem(null); } : undefined}
       />
 

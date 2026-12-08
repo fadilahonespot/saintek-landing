@@ -560,6 +560,19 @@ export default function DosenInputNilaiPage() {
     }
   }, [selectedJadwalId, activeTab, loadNilai, loadHistory]);
 
+  const getRowEdits = (row: any) => {
+    const docId = row.mahasiswa?.documentId;
+    const numId = row.mahasiswa?.id != null ? String(row.mahasiswa.id) : undefined;
+    const rawId = typeof row.mahasiswa === 'string' || typeof row.mahasiswa === 'number' ? String(row.mahasiswa) : undefined;
+
+    return (
+      (docId && edits[docId] ? edits[docId] : undefined) ||
+      (numId && edits[numId] ? edits[numId] : undefined) ||
+      (rawId && edits[rawId] ? edits[rawId] : undefined) ||
+      {}
+    );
+  };
+
   const setEdit = (mahasiswaId: string, field: string, value: string) => {
     setEdits((prev) => ({
       ...prev,
@@ -578,15 +591,21 @@ export default function DosenInputNilaiPage() {
     }
     const mhsId = row.mahasiswa?.documentId || row.mahasiswa?.id || row.mahasiswa;
     const mkId = row.matakuliah?.documentId || row.matakuliah?.id || row.matakuliah;
-    const e = edits[mhsId] || {};
+    const e = getRowEdits(row);
     const n = row.nilai;
-    const nilaiTugas = e.nilaiTugas !== undefined ? parseFloat(e.nilaiTugas) : n?.nilaiTugas;
-    const nilaiUts = e.nilaiUts !== undefined ? parseFloat(e.nilaiUts) : n?.nilaiUts;
-    const nilaiUas = e.nilaiUas !== undefined ? parseFloat(e.nilaiUas) : n?.nilaiUas;
+    const parseNum = (val: any) => {
+      if (val === undefined || val === null || val === '') return undefined;
+      const num = parseFloat(val);
+      return isNaN(num) ? undefined : num;
+    };
+
+    const nilaiTugas = e.nilaiTugas !== undefined ? parseNum(e.nilaiTugas) : parseNum(n?.nilaiTugas);
+    const nilaiUts = e.nilaiUts !== undefined ? parseNum(e.nilaiUts) : parseNum(n?.nilaiUts);
+    const nilaiUas = e.nilaiUas !== undefined ? parseNum(e.nilaiUas) : parseNum(n?.nilaiUas);
     const statusNilai = e.statusNilai ?? n?.statusNilai;
     const keterangan = e.keterangan !== undefined ? e.keterangan : n?.keterangan;
 
-    if (nilaiTugas === undefined && nilaiUts === undefined && nilaiUas === undefined && !statusNilai && keterangan === undefined) {
+    if (nilaiTugas === undefined && nilaiUts === undefined && nilaiUas === undefined && !statusNilai && (keterangan === undefined || keterangan === '')) {
       showToast('Isi minimal satu komponen nilai atau keterangan', 'error');
       return;
     }
@@ -607,6 +626,8 @@ export default function DosenInputNilaiPage() {
       setEdits((prev) => {
         const next = { ...prev };
         delete next[mhsId];
+        if (row.mahasiswa?.documentId) delete next[row.mahasiswa.documentId];
+        if (row.mahasiswa?.id) delete next[row.mahasiswa.id];
         return next;
       });
       loadNilai();
@@ -629,22 +650,41 @@ export default function DosenInputNilaiPage() {
     setIsSavingAll(true);
     let successCount = 0;
     try {
-      const studentIds = Object.keys(edits);
-      for (const mhsIdStr of studentIds) {
-        const mhsId = Number(mhsIdStr);
-        const row = data?.rows.find(r => (r.mahasiswa?.id ?? r.mahasiswa) === mhsId);
+      const studentKeys = Object.keys(edits);
+      const processedMhs = new Set<string>();
+
+      for (const key of studentKeys) {
+        const row = data?.rows.find(r =>
+          (r.mahasiswa?.documentId && String(r.mahasiswa.documentId) === key) ||
+          (r.mahasiswa?.id != null && String(r.mahasiswa.id) === key) ||
+          String(r.mahasiswa) === key
+        );
         if (!row) continue;
 
-        const mkId = row.matakuliah?.id ?? row.matakuliah;
-        const e = edits[mhsId];
+        const mhsId = row.mahasiswa?.documentId || row.mahasiswa?.id || row.mahasiswa;
+        if (processedMhs.has(String(mhsId))) continue;
+        processedMhs.add(String(mhsId));
+
+        const mkId = row.matakuliah?.documentId || row.matakuliah?.id || row.matakuliah;
+        const e = getRowEdits(row);
         const n = row.nilai;
-        const nilaiTugas = e.nilaiTugas !== undefined ? parseFloat(e.nilaiTugas) : n?.nilaiTugas;
-        const nilaiUts = e.nilaiUts !== undefined ? parseFloat(e.nilaiUts) : n?.nilaiUts;
-        const nilaiUas = e.nilaiUas !== undefined ? parseFloat(e.nilaiUas) : n?.nilaiUas;
+        const parseNum = (val: any) => {
+          if (val === undefined || val === null || val === '') return undefined;
+          const num = parseFloat(val);
+          return isNaN(num) ? undefined : num;
+        };
+
+        const nilaiTugas = e.nilaiTugas !== undefined ? parseNum(e.nilaiTugas) : parseNum(n?.nilaiTugas);
+        const nilaiUts = e.nilaiUts !== undefined ? parseNum(e.nilaiUts) : parseNum(n?.nilaiUts);
+        const nilaiUas = e.nilaiUas !== undefined ? parseNum(e.nilaiUas) : parseNum(n?.nilaiUas);
         const statusNilai = e.statusNilai ?? n?.statusNilai;
         const keterangan = e.keterangan !== undefined ? e.keterangan : n?.keterangan;
 
-        await submitNilai(dosen.id, token, {
+        if (nilaiTugas === undefined && nilaiUts === undefined && nilaiUas === undefined && !statusNilai && (keterangan === undefined || keterangan === '')) {
+          continue;
+        }
+
+        await submitNilai(dosen.documentId || dosen.id, token, {
           mahasiswaId: mhsId,
           matakuliahId: mkId,
           tahunAkademik: row.tahunAkademik,
@@ -736,7 +776,7 @@ export default function DosenInputNilaiPage() {
             res.status = 'error';
             res.message = 'Mahasiswa tidak terdaftar di kelas ini';
           } else {
-            res.mhsId = targetRow.mahasiswa?.id ?? targetRow.mahasiswa;
+            res.mhsId = targetRow.mahasiswa?.documentId || targetRow.mahasiswa?.id || targetRow.mahasiswa;
 
             // Validasi 2: Nilai sudah final di DB
             if (targetRow.nilai?.statusNilai === 'final') {
@@ -787,15 +827,16 @@ export default function DosenInputNilaiPage() {
   };
 
   const confirmImport = (validData: any[]) => {
-    const newEdits: Record<number, any> = { ...edits };
+    const newEdits: Record<string, any> = { ...edits };
 
     validData.forEach(row => {
       newEdits[row.mhsId] = {
         ...(newEdits[row.mhsId] || {}),
-        nilaiTugas: row.nilaiTugas !== undefined ? String(row.nilaiTugas) : undefined,
-        nilaiUts: row.nilaiUts !== undefined ? String(row.nilaiUts) : undefined,
-        nilaiUas: row.nilaiUas !== undefined ? String(row.nilaiUas) : undefined,
+        nilaiTugas: row.nilaiTugas !== undefined && row.nilaiTugas !== '' ? String(row.nilaiTugas) : undefined,
+        nilaiUts: row.nilaiUts !== undefined && row.nilaiUts !== '' ? String(row.nilaiUts) : undefined,
+        nilaiUas: row.nilaiUas !== undefined && row.nilaiUas !== '' ? String(row.nilaiUas) : undefined,
         statusNilai: row.statusNilai ? String(row.statusNilai).toLowerCase() : undefined,
+        keterangan: row.keterangan !== undefined && row.keterangan !== '' ? String(row.keterangan) : undefined,
       };
     });
 
@@ -1163,8 +1204,8 @@ export default function DosenInputNilaiPage() {
                     </thead>
                     <tbody>
                       {data.rows.map((row) => {
-                        const mhsId = row.mahasiswa?.id ?? row.mahasiswa;
-                        const e = edits[mhsId] || {};
+                        const mhsId = row.mahasiswa?.documentId || row.mahasiswa?.id || row.mahasiswa;
+                        const e = getRowEdits(row);
                         const n = row.nilai;
                         const tugas = e.nilaiTugas !== undefined ? e.nilaiTugas : (n?.nilaiTugas != null ? String(n.nilaiTugas) : '');
                         const uts = e.nilaiUts !== undefined ? e.nilaiUts : (n?.nilaiUts != null ? String(n.nilaiUts) : '');
@@ -1194,22 +1235,22 @@ export default function DosenInputNilaiPage() {
                                   {/* --- Keterangan / Note Button --- */}
                                   <button
                                     onClick={() => {
-                                      const currentNote = edits[mhsId]?.keterangan ?? row.nilai?.keterangan ?? '';
+                                      const currentNote = e.keterangan ?? row.nilai?.keterangan ?? '';
                                       const newNote = prompt(`Evaluasi/Catatan untuk ${row.mahasiswa?.nama}:`, currentNote);
                                       if (newNote !== null) {
                                         setEdit(mhsId, 'keterangan', newNote);
                                       }
                                     }}
-                                    className={`p-1 rounded hover:bg-slate-100 transition-colors ${(edits[mhsId]?.keterangan ?? row.nilai?.keterangan) ? 'text-teal-600' : 'text-slate-300'}`}
+                                    className={`p-1 rounded hover:bg-slate-100 transition-colors ${(e.keterangan ?? row.nilai?.keterangan) ? 'text-teal-600' : 'text-slate-300'}`}
                                     title="Tulis Catatan Evaluasi"
                                   >
                                     <MessageSquareQuote className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
-                                {(edits[mhsId]?.keterangan ?? row.nilai?.keterangan) && (
+                                {(e.keterangan ?? row.nilai?.keterangan) && (
                                   <div className="mt-0.5">
-                                    <span className="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded border border-teal-100 font-medium inline-block max-w-[150px] truncate" title={edits[mhsId]?.keterangan ?? row.nilai?.keterangan}>
-                                      {edits[mhsId]?.keterangan ?? row.nilai?.keterangan}
+                                    <span className="text-[10px] bg-teal-50 text-teal-600 px-1.5 py-0.5 rounded border border-teal-100 font-medium inline-block max-w-[150px] truncate" title={e.keterangan ?? row.nilai?.keterangan}>
+                                      {e.keterangan ?? row.nilai?.keterangan}
                                     </span>
                                   </div>
                                 )}
@@ -1425,7 +1466,7 @@ export default function DosenInputNilaiPage() {
                     </thead>
                     <tbody>
                       {historyData?.rows?.map((row) => {
-                        const mhsId = row.mahasiswa?.id ?? row.mahasiswa;
+                        const mhsId = row.mahasiswa?.documentId || row.mahasiswa?.id || row.mahasiswa;
                         const n = row.nilai;
                         const tugas = n?.nilaiTugas != null ? Number(n.nilaiTugas).toFixed(2) : '-';
                         const uts = n?.nilaiUts != null ? Number(n.nilaiUts).toFixed(2) : '-';

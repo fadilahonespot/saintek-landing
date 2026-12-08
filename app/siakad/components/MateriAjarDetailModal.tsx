@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { X, FileText, ExternalLink, Download, MessageCircle, Star, Eye, Link2, Pencil, Upload, Send, CheckCircle, Clock, AlertCircle, Award, ChevronRight } from 'lucide-react';
-import { submitTugas, getMyTugasSubmission, uploadFile, getMyQuizSubmission } from '../lib/api';
+import { submitTugas, getMyTugasSubmission, uploadFile, getMyQuizSubmission, getStrapiMediaUrl } from '../lib/api';
 import { showToast } from './Toast';
+import { downloadFile } from '../utils/download';
 
 export type MateriAjarDetailModalProps = {
   isOpen: boolean;
@@ -139,7 +140,7 @@ export default function MateriAjarDetailModal({
 
   if (!isOpen || !item) return null;
 
-  const fileUrl = item.file?.url ? `${strapiUrl}${item.file.url}` : null;
+  const fileUrl = item.file?.url ? getStrapiMediaUrl(item.file.url) : null;
   const linkUrl = item.link || fileUrl;
   const hasPreview = linkUrl || item.videoUrl || item.embedCode;
 
@@ -224,7 +225,19 @@ export default function MateriAjarDetailModal({
                   </button>
                 )}
                 {linkUrl && onDownload && (
-                  <a href={linkUrl} target="_blank" rel="noopener noreferrer" onClick={() => onDownload(linkUrl)} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors">
+                  <a
+                    href={linkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      onDownload(linkUrl);
+                      if (item.file) {
+                        e.preventDefault();
+                        downloadFile(linkUrl, item.file.name);
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors"
+                  >
                     <ExternalLink className="h-3.5 w-3.5" /> {item.file ? 'Unduh File' : 'Buka Link'}
                   </a>
                 )}
@@ -376,7 +389,7 @@ export default function MateriAjarDetailModal({
                         )}
                       </label>
                       {mySubmission?.file && !selectedFile && (
-                        <a href={`${strapiUrl}${mySubmission.file.url}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-teal-600 hover:underline mt-1 inline-block">
+                        <a href={getStrapiMediaUrl(mySubmission.file.url)} target="_blank" rel="noopener noreferrer" className="text-[10px] text-teal-600 hover:underline mt-1 inline-block">
                           Buka file yang sudah dikirim
                         </a>
                       )}

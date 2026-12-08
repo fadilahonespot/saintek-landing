@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { X, Loader2, Link2, FileText, Send, CheckCircle, User, Calendar, ExternalLink, Download, Clock } from 'lucide-react';
-import { getTugasSubmissions, gradeTugasSubmission } from '../lib/api';
+import { getTugasSubmissions, gradeTugasSubmission, getStrapiMediaUrl } from '../lib/api';
 import { showToast } from './Toast';
+import { downloadFile } from '../utils/download';
 
 type TugasSubmissionsModalProps = {
     isOpen: boolean;
@@ -193,7 +194,7 @@ export default function TugasSubmissionsModal({
                                                             </a>
                                                         )}
                                                         {sub.file && (
-                                                            <a href={`${strapiUrl}${sub.file.url}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 text-xs font-bold hover:bg-sky-100 transition-colors border border-sky-100">
+                                                            <a href={getStrapiMediaUrl(sub.file.url)} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); downloadFile(getStrapiMediaUrl(sub.file.url), sub.file.name); }} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 text-sky-700 text-xs font-bold hover:bg-sky-100 transition-colors border border-sky-100">
                                                                 <Download className="h-3.5 w-3.5" /> Unduh File Tugas
                                                             </a>
                                                         )}

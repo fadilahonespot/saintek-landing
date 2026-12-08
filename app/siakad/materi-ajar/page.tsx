@@ -19,6 +19,7 @@ import {
   listMyTugasSubmissions,
   getMyQuizSubmission,
   getTahunAkademikAktif,
+  getStrapiMediaUrl,
 } from '../lib/api';
 import {
   FileText,
@@ -49,6 +50,7 @@ import MateriAjarRatingModal from '../components/MateriAjarRatingModal';
 import MateriAjarDetailModal from '../components/MateriAjarDetailModal';
 import { SkeletonTable } from '../components/SkeletonLoader';
 import { useDebounce } from '../hooks/useDebounce';
+import { downloadFile } from '../utils/download';
 import SearchInput from '../components/SearchInput';
 import QuizModal from '../components/QuizModal';
 import { HelpCircle } from 'lucide-react';
@@ -425,6 +427,24 @@ export default function MateriAjarPage() {
         await logMateriAjarDownload(mahasiswaId, item.id, token, fileUrl);
         setDownloadedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
       } catch (e) { }
+    }
+  };
+
+  /**
+   * Lampiran file diunduh via blob (hindari about:blank#blocked akibat popup),
+   * sedangkan tautan eksternal tetap dibuka di tab baru.
+   */
+  const handleAttachmentClick = (
+    e: React.MouseEvent,
+    item: any,
+    fileUrl: string | null,
+    linkUrl: string | null
+  ) => {
+    if (!linkUrl) return;
+    handleDownloadClick(item, linkUrl);
+    if (item.file && fileUrl) {
+      e.preventDefault();
+      downloadFile(fileUrl, item.file.name);
     }
   };
 
@@ -820,7 +840,7 @@ export default function MateriAjarPage() {
 
                 <div className="bg-white rounded-3xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden divide-y divide-slate-100">
                   {items.map((item: any) => {
-                    const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
+                    const fileUrl = item.file?.url ? getStrapiMediaUrl(item.file.url) : null;
                     const linkUrl = item.link || fileUrl;
                     const stats = statsMap[item.id];
                     const diskusCount = stats?.commentCount ?? 0;
@@ -956,8 +976,8 @@ export default function MateriAjarPage() {
                                   if (!linkUrl && (item.videoUrl || item.embedCode)) {
                                     e.preventDefault();
                                     handlePreviewOpen(item);
-                                  } else if (linkUrl) {
-                                    handleDownloadClick(item, linkUrl);
+                                  } else {
+                                    handleAttachmentClick(e, item, fileUrl, linkUrl);
                                   }
                                 }}
                                 title={item.file ? 'Unduh File' : 'Buka Link'}
@@ -978,7 +998,7 @@ export default function MateriAjarPage() {
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredAndSortedList.map((item: any) => {
-            const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
+            const fileUrl = item.file?.url ? getStrapiMediaUrl(item.file.url) : null;
             const linkUrl = item.link || fileUrl;
             const deskripsiShort = item.deskripsi ? item.deskripsi.replace(/\s+/g, ' ').slice(0, 80) + (item.deskripsi.length > 80 ? '…' : '') : '';
             const tanggalFormatted = item.tanggal ? new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -1058,7 +1078,7 @@ export default function MateriAjarPage() {
                         href={linkUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => handleDownloadClick(item, linkUrl)}
+                        onClick={(e) => handleAttachmentClick(e, item, fileUrl, linkUrl)}
                         className="p-2 rounded-xl bg-slate-50 text-slate-500 hover:bg-slate-100 transition-colors"
                         title="Unduh"
                       >
@@ -1087,7 +1107,7 @@ export default function MateriAjarPage() {
                 </h2>
                 <div className="relative border-l-2 border-slate-200 pl-8 space-y-4">
                   {sortedItems.map((item: any) => {
-                    const fileUrl = item.file?.url ? `${STRAPI_URL}${item.file.url}` : null;
+                    const fileUrl = item.file?.url ? getStrapiMediaUrl(item.file.url) : null;
                     const linkUrl = item.link || fileUrl;
                     return (
                       <div key={item.id} id={`materi-${item.id}`} className="relative">
@@ -1121,7 +1141,7 @@ export default function MateriAjarPage() {
                           </div>
                           <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100">
                             <button onClick={() => handlePreviewOpen(item)} className="text-sm font-medium text-teal-600 hover:text-teal-700">Preview</button>
-                            {linkUrl && <a href={linkUrl} target="_blank" rel="noopener noreferrer" onClick={() => handleDownloadClick(item, linkUrl)} className="text-sm font-medium text-slate-600 hover:text-slate-800">Unduh</a>}
+                            {linkUrl && <a href={linkUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => handleAttachmentClick(e, item, fileUrl, linkUrl)} className="text-sm font-medium text-slate-600 hover:text-slate-800">Unduh</a>}
                             <button type="button" onClick={() => handleToggleBookmark(item.id)} className={`p-1.5 rounded-lg ${bookmarkIds.includes(item.id) ? 'text-amber-500 bg-amber-50' : 'text-slate-400 hover:bg-slate-100'}`}><Star className={`h-4 w-4 ${bookmarkIds.includes(item.id) ? 'fill-current' : ''}`} /></button>
                           </div>
                         </div>
